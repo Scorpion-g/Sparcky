@@ -6,6 +6,10 @@ test("cleanText normalizes case, accents, and punctuation", () => {
   assert.equal(cleanText("C'est l'Émeraude !"), "c est l emeraude");
   assert.equal(cleanText("31 lingots."), "31 lingots");
   assert.equal(cleanText("Débris Antiques"), "debris antiques");
+  assert.equal(cleanText("150 cœurs"), "150 coeurs");
+  assert.equal(cleanText("150coeur"), "150 coeur");
+  assert.equal(cleanText("300pv"), "300 pv");
+  assert.equal(cleanText("œuf de dragon"), "oeuf de dragon");
 });
 
 test("stripArticles removes leading French and English articles", () => {
@@ -24,6 +28,11 @@ test("isAnswerInSentence detects answers in conversational sentences", () => {
   assert.equal(isAnswerInSentence("il en faut 31 je crois !", "31"), true);
   assert.equal(isAnswerInSentence("31", "31"), true);
   assert.equal(isAnswerInSentence("c'est 150 cœurs", "150"), true);
+  assert.equal(isAnswerInSentence("150 coeur", "150"), true);
+  assert.equal(isAnswerInSentence("150coeur", "150"), true);
+  assert.equal(isAnswerInSentence("150 coeur", "150 coeurs"), true);
+  assert.equal(isAnswerInSentence("150 cœurs", "150 coeurs"), true);
+  assert.equal(isAnswerInSentence("300pv", "300 pv"), true);
   assert.equal(isAnswerInSentence("je pense qu'il en faut 2", "2"), true);
 
   // Phrases avec mots et articles

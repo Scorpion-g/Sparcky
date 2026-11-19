@@ -1860,7 +1860,7 @@ const DEFAULT_TRIVIA_QUESTIONS = [
   { question: "Quelle est la nourriture préférée des renards dans Minecraft ?", answers: ["baies sucrées", "baies sucrees", "baie sucrée", "baie sucree", "baies", "baie"], hint: "Un petit fruit rouge qui pique..." },
   { question: "Quel objet unique obtient-on en tuant l'Ender Dragon dans l'End ?", answers: ["oeuf de dragon", "œuf de dragon", "oeuf d'ender dragon", "l'oeuf de dragon"], hint: "Il se téléporte quand on clique dessus..." },
   { question: "Comment s'appelle le mob hostile tourbillonnant apparu dans les Chambres des épreuves (Minecraft 1.21) ?", answers: ["breeze", "le breeze"], hint: "Le cousin venteux du Blaze..." },
-  { question: "Combien de cœurs possède un Wither dans Minecraft en difficulté normale ?", answers: ["150", "300 pv", "150 cœurs", "150 coeurs"], hint: "Le double de l'Ender Dragon..." },
+  { question: "Combien de cœurs possède un Wither dans Minecraft en difficulté normale ?", answers: ["150", "150 coeurs", "150 cœurs", "150 coeur", "150 cœur", "300", "300 pv", "300 hp", "300 points de vie"], hint: "Le double de l'Ender Dragon..." },
   { question: "Quel est le nom du minerai vert servant de monnaie d'échange avec les villageois ?", answers: ["émeraude", "emeraude", "emerald", "les émeraudes"], hint: "💎 Vert..." },
   { question: "Comment s'appelle le personnage principal vêtu de vert dans la saga The Legend of Zelda ?", answers: ["link", "le héros du temps"], hint: "Ce n'est pas Zelda !" },
   { question: "Dans quel jeu vidéo démarre-t-on la partie en sautant du Battle Bus ?", answers: ["fortnite", "fortnite battle royale"], hint: "Top 1..." },

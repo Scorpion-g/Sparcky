@@ -31,7 +31,7 @@ const TRIVIA_QUESTIONS = [
   },
   {
     question: "Combien de cœurs possède un Wither dans Minecraft en difficulté normale ?",
-    answers: ["150", "300 pv", "150 cœurs", "150 coeurs"],
+    answers: ["150", "150 coeurs", "150 cœurs", "150 coeur", "150 cœur", "300", "300 pv", "300 hp", "300 points de vie"],
     hint: "Le double de l'Ender Dragon..."
   },
   {
@@ -92,6 +92,10 @@ function cleanText(str) {
   if (!str) return "";
   return String(str)
     .toLowerCase()
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
+    .replace(/([0-9])([a-z])/gi, "$1 $2")
+    .replace(/([a-z])([0-9])/gi, "$1 $2")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9\s]/g, " ")

@@ -220,6 +220,7 @@ router.get("/guilds/:guildId/config", authenticate, async (req, res) => {
 router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
   const { guildId } = req.params
   const patch = req.body || {}
+  const current = await getGuildConfig(guildId)
 
   const cleanBadWords = Array.isArray(patch.badWords)
     ? patch.badWords
@@ -237,7 +238,6 @@ router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
 
   let cleanMinecraft = undefined
   if (patch.minecraft && typeof patch.minecraft === "object") {
-    const current = await getGuildConfig(guildId)
     const existingMc = current?.minecraft || {}
 
     let rconPassword = existingMc.rconPassword || null
@@ -356,6 +356,7 @@ router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
         hint: String(q.hint || "").trim().slice(0, 150),
         createdAt: q.createdAt ? new Date(q.createdAt) : new Date()
       })).filter(q => q.question && q.answers.length > 0) : [],
+      activeQuestion: patch.trivia.activeQuestion !== undefined ? patch.trivia.activeQuestion : (current?.trivia?.activeQuestion || null),
       lastQuestionDate: typeof patch.trivia.lastQuestionDate === "string" ? patch.trivia.lastQuestionDate : undefined
     } : undefined,
 
