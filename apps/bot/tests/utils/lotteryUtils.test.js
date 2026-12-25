@@ -20,9 +20,11 @@ test("getNextSunday20h always returns a Sunday at 20:00", () => {
 
 test("buyTickets deducts balance and adds to jackpot and ticket pool", async () => {
   const origLotteryFindOne = Lottery.findOne;
-  const origUserFindOne = User.findOne;
+  const origLotteryFindOneAndUpdate = Lottery.findOneAndUpdate;
+  const origUserFindOneAndUpdate = User.findOneAndUpdate;
 
   const fakeLotto = {
+    _id: "lottoTest",
     guildId: "gTest",
     ticketPrice: 50,
     jackpot: 100,
@@ -36,11 +38,20 @@ test("buyTickets deducts balance and adds to jackpot and ticket pool", async () 
     userId: "buyer1",
     guildId: "gTest",
     balance: 200,
-    save: async function () { return this; }
   };
 
   Lottery.findOne = async () => fakeLotto;
-  User.findOne = async () => fakeUser;
+  User.findOneAndUpdate = async (filter, update) => {
+    if (fakeUser.balance < filter.balance.$gte) return null;
+    fakeUser.balance += update.$inc.balance;
+    return fakeUser;
+  };
+  Lottery.findOneAndUpdate = async (_filter, update) => {
+    if (!update.$push) return null; // l'acheteur n'a pas encore de ticket
+    fakeLotto.tickets.push(update.$push.tickets);
+    fakeLotto.jackpot += update.$inc.jackpot;
+    return fakeLotto;
+  };
 
   try {
     const res = await buyTickets("buyer1", "gTest", 2);
@@ -52,13 +63,18 @@ test("buyTickets deducts balance and adds to jackpot and ticket pool", async () 
     assert.equal(fakeLotto.tickets.length, 2);
   } finally {
     Lottery.findOne = origLotteryFindOne;
-    User.findOne = origUserFindOne;
+    Lottery.findOneAndUpdate = origLotteryFindOneAndUpdate;
+    User.findOneAndUpdate = origUserFindOneAndUpdate;
   }
 });
 
 test("drawLottery picks a winner and awards the jackpot", async () => {
   const origUserFindOneAndUpdate = User.findOneAndUpdate;
+  const origUserUpdateOne = User.updateOne;
+  const origLotteryFindOneAndUpdate = Lottery.findOneAndUpdate;
   const origGuildConfigFindOne = GuildConfiguration.findOne;
+
+  User.updateOne = async () => ({});
 
   GuildConfiguration.findOne = () => ({
     lean: async () => ({ lottery: { channelId: null } })
@@ -87,6 +103,7 @@ test("drawLottery picks a winner and awards the jackpot", async () => {
     save: async function () { return this; }
   };
 
+  Lottery.findOneAndUpdate = async (_filter, update) => Object.assign(fakeLotto, update.$set);
   Lottery.prototype.save = async function () { return this; };
 
   const fakeClient = {
@@ -109,6 +126,8 @@ test("drawLottery picks a winner and awards the jackpot", async () => {
     assert.equal(creditedAmount, 500);
     assert.equal(fakeLotto.isEnded, true);
   } finally {
+    User.updateOne = origUserUpdateOne;
+    Lottery.findOneAndUpdate = origLotteryFindOneAndUpdate;
     User.findOneAndUpdate = origUserFindOneAndUpdate;
     GuildConfiguration.findOne = origGuildConfigFindOne;
   }

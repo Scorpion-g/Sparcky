@@ -587,8 +587,9 @@ router.post("/guilds/:guildId/giveaways/:id/end", authenticate, async (req, res)
     }
 
     // Mettre à jour en BDD
-    await db.collection("Giveaways").updateOne(
-      { _id: giveaway._id },
+    // Une seule clôture (minuteur du bot, commande ou panel) peut distribuer les gains
+    const { modifiedCount } = await db.collection("Giveaways").updateOne(
+      { _id: giveaway._id, isEnded: { $ne: true } },
       {
         $set: {
           isEnded: true,
@@ -597,6 +598,9 @@ router.post("/guilds/:guildId/giveaways/:id/end", authenticate, async (req, res)
         }
       }
     )
+    if (!modifiedCount) {
+      return res.status(400).json({ error: "Ce giveaway est déjà terminé" })
+    }
 
     // Distribuer automatiquement les gains
     await distributeApiRewards(db, token, guildId, giveaway, winners)
@@ -1941,7 +1945,7 @@ router.post("/guilds/:guildId/trivia/trigger", authenticate, async (req, res) =>
       {
         $set: {
           "trivia.lastQuestionDate": todayStr,
-          "trivia.activeQuestion": {
+          activeTrivia: {
             question: picked.question,
             answers: Array.isArray(picked.answers) ? picked.answers : [picked.answers],
             reward,

@@ -1,6 +1,6 @@
 const { EmbedBuilder } = require("discord.js");
 const GuildConfiguration = require("../models/GuildConfiguration");
-const User = require("../models/User");
+const { credit } = require("./wallet");
 
 // Pool de questions de trivia variées (Minecraft, Gaming, Pop-culture)
 const TRIVIA_QUESTIONS = [
@@ -83,7 +83,6 @@ const TRIVIA_QUESTIONS = [
 
 // État mémoire des questions actives par serveur
 // Map<guildId, { question, answers, reward, channelId, startedAt, hint }>
-const activeTriviaMap = new Map();
 
 /**
  * Nettoie et normalise une chaîne (minuscules, sans accents, sans ponctuation, espaces uniques)
@@ -243,24 +242,12 @@ async function postDailyTrivia(client, guildId) {
 
     const msg = await targetChannel.send({ embeds: [embed] });
 
-    const activeData = {
-      question: picked.question,
-      answers: answersList,
-      normalizedAnswers: answersList.map(normalizeString),
-      reward: rewardAmount,
-      channelId: targetChannel.id,
-      messageId: msg.id,
-      startedAt: Date.now()
-    };
-
-    activeTriviaMap.set(guildId, activeData);
-
     await GuildConfiguration.updateOne(
       { guildId },
       {
         $set: {
           "trivia.lastQuestionDate": new Date().toISOString().slice(0, 10),
-          "trivia.activeQuestion": {
+          activeTrivia: {
             question: picked.question,
             answers: answersList,
             reward: rewardAmount,
@@ -286,59 +273,35 @@ async function postDailyTrivia(client, guildId) {
 async function checkTriviaAnswer(message) {
   if (!message.guild || message.author.bot) return false;
 
-  let trivia = activeTriviaMap.get(message.guild.id);
-
-  // Fallback si la question a été déclenchée via l'API ou après un redémarrage du bot
-  if (!trivia) {
-    try {
-      const cfg = await GuildConfiguration.findOne({ guildId: message.guild.id }).lean();
-      if (cfg?.trivia?.activeQuestion?.channelId === message.channel.id) {
-        const aq = cfg.trivia.activeQuestion;
-        const answersList = Array.isArray(aq.answers) ? aq.answers : [aq.answers];
-        trivia = {
-          question: aq.question,
-          answers: answersList,
-          normalizedAnswers: answersList.map(normalizeString),
-          reward: aq.reward || 25,
-          channelId: aq.channelId,
-          messageId: aq.messageId,
-          startedAt: aq.startedAt || Date.now()
-        };
-        activeTriviaMap.set(message.guild.id, trivia);
-      }
-    } catch (e) {
-      // Ignorer
-    }
-  }
-
+  // Seule la base fait foi : la question peut venir du bot comme du panel
+  const cfg = await GuildConfiguration.findOne(
+    { guildId: message.guild.id, "activeTrivia.channelId": message.channel.id },
+    { activeTrivia: 1 },
+  ).lean().catch(() => null);
+  const trivia = cfg?.activeTrivia;
   if (!trivia) return false;
-  if (trivia.channelId !== message.channel.id) return false;
 
   const cleanInput = cleanText(message.content);
   if (!cleanInput || cleanInput.length < 1) return false;
 
-  const targetAnswers = Array.isArray(trivia.answers) ? trivia.answers : (trivia.normalizedAnswers || []);
+  const targetAnswers = Array.isArray(trivia.answers) ? trivia.answers : [];
   const isCorrect = targetAnswers.some(ans => isAnswerInSentence(message.content, ans));
 
   if (!isCorrect) return false;
 
-  // Bonne réponse trouvée !
-  activeTriviaMap.delete(message.guild.id);
-  await GuildConfiguration.updateOne(
-    { guildId: message.guild.id },
-    { $unset: { "trivia.activeQuestion": "" } }
-  ).catch(() => {});
+  // Bonne réponse : fermer la question avant de payer, un seul message peut y parvenir
+  const { modifiedCount } = await GuildConfiguration.updateOne(
+    { guildId: message.guild.id, "activeTrivia.messageId": trivia.messageId },
+    { $unset: { activeTrivia: "" } },
+  );
+  if (!modifiedCount) return false;
 
   try {
     await message.react("🏆").catch(() => {});
     await message.react("💎").catch(() => {});
 
     // Créditer les émeraudes / coins à l'utilisateur
-    await User.updateOne(
-      { userId: message.author.id, guildId: message.guild.id },
-      { $inc: { balance: trivia.reward } },
-      { upsert: true }
-    );
+    await credit(message.author.id, message.guild.id, trivia.reward || 25);
 
     const embed = new EmbedBuilder()
       .setTitle("🎉 Bonne Réponse !")
@@ -364,7 +327,6 @@ module.exports = {
   TRIVIA_QUESTIONS,
   postDailyTrivia,
   checkTriviaAnswer,
-  getActiveTrivia: (guildId) => activeTriviaMap.get(guildId),
   cleanText,
   stripArticles,
   isAnswerInSentence,

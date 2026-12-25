@@ -10,6 +10,7 @@ const User = require("../../models/User");
 const Level = require("../../models/Level");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const calculateLevelXp = require("../../utils/calculateLevelXp");
+const { claimTimedReward } = require("../../utils/wallet");
 const logger = require("../../utils/logger");
 const { COLORS } = require("../../utils/theme");
 
@@ -167,28 +168,22 @@ module.exports = {
           });
         }
 
-        // Re-vérifier en BDD pour éviter double claim
-        user = await User.findOne(query);
-        const checkNow = Date.now();
-        if (user && user.lastVote && checkNow - new Date(user.lastVote).getTime() < VOTE_COOLDOWN_MS) {
-          const nextTime = Math.floor((new Date(user.lastVote).getTime() + VOTE_COOLDOWN_MS) / 1000);
+        // Vérification du délai et crédit en une seule opération (évite le double claim)
+        user = await claimTimedReward(
+          query.userId,
+          query.guildId,
+          "lastVote",
+          new Date(Date.now() - VOTE_COOLDOWN_MS),
+          VOTE_REWARD_COINS,
+        );
+        if (!user) {
+          const current = await User.findOne(query);
+          const nextTime = Math.floor((new Date(current?.lastVote || Date.now()).getTime() + VOTE_COOLDOWN_MS) / 1000);
           return btnInteraction.followUp({
             content: `⏳ Vous avez déjà réclamé votre récompense récemment ! Prochain vote disponible <t:${nextTime}:R>.`,
             ephemeral: true,
           });
         }
-
-        if (!user) {
-          user = new User({
-            ...query,
-            lastVote: new Date(),
-            balance: VOTE_REWARD_COINS,
-          });
-        } else {
-          user.lastVote = new Date();
-          user.balance = (user.balance || 0) + VOTE_REWARD_COINS;
-        }
-        await user.save();
 
         // Créditer l'XP de niveau
         let levelDoc = await Level.findOne(query);

@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
 const User = require("../../models/User");
 const GuildConfiguration = require("../../models/GuildConfiguration");
+const { claimTimedReward } = require("../../utils/wallet");
 const logger = require("../../utils/logger");
 const { incrementQuestProgress } = require("../../utils/questUtils");
 
@@ -66,14 +67,6 @@ module.exports = {
           });
           return;
         }
-        user.lastWork = new Date();
-      } else if (user) {
-        user.lastWork = new Date();
-      } else {
-        user = new User({
-          ...query,
-          lastWork: new Date(),
-        });
       }
 
       // Détection du statut VIP pour un bonus de salaire de +50%
@@ -87,8 +80,11 @@ module.exports = {
       // Calcul du salaire aléatoire entre workMin et workMax
       const baseEarned = Math.floor(Math.random() * (maxSalary - minSalary + 1)) + minSalary;
       const earned = isVip ? Math.round(baseEarned * 1.5) : baseEarned;
-      user.balance = (user.balance || 0) + earned;
-      await user.save();
+      user = await claimTimedReward(userId, guildId, "lastWork", new Date(now - WORK_COOLDOWN_MS), earned);
+      if (!user) {
+        await interaction.editReply({ content: "⏳ Vous venez déjà de travailler ! Revenez dans une heure." });
+        return;
+      }
 
       // Progression Quête Journalière ("work")
       incrementQuestProgress(userId, guildId, "work", 1).catch(() => {});

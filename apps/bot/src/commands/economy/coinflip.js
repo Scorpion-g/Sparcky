@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
 const User = require("../../models/User");
 const GuildConfiguration = require("../../models/GuildConfiguration");
+const { readySince } = require("../../utils/wallet");
 const { incrementQuestProgress } = require("../../utils/questUtils");
 
 module.exports = {
@@ -119,14 +120,24 @@ module.exports = {
 
     const won = !edgeEvent && choice === result;
 
-    if (won) {
-      user.balance += bet;
-    } else {
-      user.balance = Math.max(0, user.balance - bet);
+    // Solde et délai sont revérifiés au moment du débit : deux lancers simultanés
+    // ne peuvent pas miser le même argent ni contourner l'attente.
+    const now = Date.now();
+    user = await User.findOneAndUpdate(
+      {
+        guildId,
+        userId,
+        balance: { $gte: bet },
+        ...readySince("lastCoinflip", new Date(now - cooldownSeconds * 1000)),
+      },
+      { $inc: { balance: won ? bet : -bet }, $set: { lastCoinflip: new Date(now) } },
+      { new: true },
+    );
+    if (!user) {
+      return interaction.editReply({
+        content: "⏳ Votre solde vient de changer ou un autre lancer est en cours. Réessayez dans un instant.",
+      });
     }
-
-    user.lastCoinflip = new Date();
-    await user.save();
 
     // Progression Quête Journalière ("coinflip")
     incrementQuestProgress(userId, guildId, "coinflip", 1).catch(() => {});

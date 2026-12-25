@@ -6,7 +6,6 @@ const {
 const logger = require("../../utils/logger");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const { addWarn } = require("../../utils/warnUtils");
-const { checkAndSanction } = require("../../utils/autoSanction");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -69,26 +68,8 @@ module.exports = {
         await interaction.t("ERRORS.ROLE_TOO_HIGH_BOT", { action: "warn" }),
       );
 
+    // addWarn enregistre l'avertissement et applique la sanction automatique
     const warnCount = await addWarn(member, raison);
-    const Warn = require("../../models/Warn");
-    const warnDoc = new Warn({
-      userId: member.id,
-      guildId: interaction.guild.id,
-      moderatorId: interaction.user.id,
-      reason: raison,
-      date: new Date(),
-      warn: warnCount,
-    });
-    await warnDoc.save();
-
-    try {
-      await checkAndSanction(member, warnDoc.warn);
-    } catch (error) {
-      logger.error(
-        "Erreur lors de la vérification des sanctions automatiques :",
-        error,
-      );
-    }
 
     const embed = new EmbedBuilder()
       .setColor("#0099ff")
