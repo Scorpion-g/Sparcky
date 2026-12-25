@@ -4,6 +4,7 @@ import axios from "axios"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
 import { getDb } from "../lib/mongo.js"
 import { resolveDiscordUser, discordAvatarUrl } from "../lib/discordResolver.js"
+import { isGuildChannel } from "../lib/discordGuard.js"
 
 const router = express.Router()
 
@@ -269,7 +270,7 @@ router.get("/guilds/:guildId/logs", authenticate, async (req, res) => {
 
   // 3. Lecture des messages du salon de log si configuré
   const channelId = config?.modLogChannel
-  if (channelId) {
+  if (channelId && await isGuildChannel(guildId, channelId, botToken).catch(() => false)) {
     try {
       const messagesRes = await axios.get(`https://discord.com/api/v10/channels/${channelId}/messages`, {
         headers: { Authorization: `Bot ${botToken}` },

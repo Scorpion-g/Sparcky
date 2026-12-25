@@ -18,7 +18,7 @@ export default function Login() {
   const location = useLocation()
 
   const existingJwt = useMemo(() => getJwt(), [])
-  const urlToken = useMemo(() => getTokenFromUrl(location.search), [location.search])
+  const urlToken = useMemo(() => getTokenFromUrl(location.hash), [location.hash])
   const isExchanging = Boolean(urlToken)
 
   useEffect(() => {

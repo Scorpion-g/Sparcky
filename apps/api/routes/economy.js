@@ -2,6 +2,7 @@ import express from "express"
 import { authenticate } from "../middlewares/auth.js"
 import { getDb } from "../lib/mongo.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
+import { isSnowflake } from "../lib/discordGuard.js"
 import { randomUUID } from "node:crypto"
 import axios from "axios"
 
@@ -104,7 +105,7 @@ router.post("/guilds/:guildId/economy/balance", authenticate, async (req, res) =
   const { guildId } = req.params
   const { userId, amount, action = "set" } = req.body || {}
 
-  if (!userId || typeof amount !== "number") {
+  if (!isSnowflake(userId) || typeof amount !== "number") {
     return res.status(400).json({ error: "userId et amount requis" })
   }
 

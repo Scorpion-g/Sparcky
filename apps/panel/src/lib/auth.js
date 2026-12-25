@@ -15,14 +15,14 @@ export function clearJwt() {
   localStorage.removeItem(JWT_KEY)
 }
 
-export function getTokenFromUrl(search = window.location.search) {
-  const urlParams = new URLSearchParams(search)
+export function getTokenFromUrl(hash = window.location.hash) {
+  const urlParams = new URLSearchParams(hash.replace(/^#/, ""))
   return urlParams.get("token")
 }
 
 export function clearTokenFromUrl() {
   const url = new URL(window.location.href)
-  url.searchParams.delete("token")
+  url.hash = ""
   window.history.replaceState({}, "", url.toString())
 }
 

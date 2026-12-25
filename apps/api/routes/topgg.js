@@ -1,5 +1,6 @@
 import express from "express"
 import { getDb } from "../lib/mongo.js"
+import { verifyTopggAuth } from "../middlewares/webhooks.js"
 
 const router = express.Router()
 
@@ -7,19 +8,11 @@ const router = express.Router()
  * Endpoint Webhook pour Top.gg
  * Documentation Top.gg: https://docs.top.gg/resources/webhooks/
  */
-router.post("/topgg/webhook", async (req, res) => {
+router.post("/topgg/webhook", verifyTopggAuth, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization
-    const expectedAuth = process.env.TOPGG_WEBHOOK_AUTH
-
-    // Si un mot de passe webhook est défini dans l'environnement, on le valide
-    if (expectedAuth && authHeader !== expectedAuth) {
-      return res.status(401).json({ error: "Unauthorized" })
-    }
-
     const { bot, user: userId, type, isWeekend } = req.body || {}
 
-    if (!userId) {
+    if (typeof userId !== "string" || !userId) {
       return res.status(400).json({ error: "Missing user id" })
     }
 

@@ -1,13 +1,12 @@
 import { ObjectId } from "mongodb"
 
 function isDevDbAdminEnabled() {
-  // Activé uniquement si explicitement demandé OU si on est en dev/test.
-  // Par défaut en production: désactivé.
+  // Désactivé par défaut : il faut le flag explicite ou un NODE_ENV de dev/test.
   const flag = String(process.env.ENABLE_DEV_DB_ADMIN || "").toLowerCase()
   if (["1", "true", "yes", "on"].includes(flag)) return true
 
-  const env = String(process.env.NODE_ENV || "development").toLowerCase()
-  return env !== "production"
+  const env = String(process.env.NODE_ENV || "").toLowerCase()
+  return env === "development" || env === "test"
 }
 
 export function assertDevDbAdminEnabled() {

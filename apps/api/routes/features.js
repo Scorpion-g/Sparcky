@@ -6,6 +6,10 @@ import { CURRENT_VERSION, getChangelog, GITHUB_REPO, getGitHubReleaseUrl } from 
 import axios from "axios"
 import { resolveDiscordUser } from "../lib/discordResolver.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
+import { isGuildChannel, isSnowflake } from "../lib/discordGuard.js"
+import { isBotOwner } from "../lib/owners.js"
+import { requireGuildChannel } from "../middlewares/guildAccess.js"
+import { verifyGithubSignature } from "../middlewares/webhooks.js"
 
 const router = express.Router()
 
@@ -58,7 +62,7 @@ router.get("/guilds/:guildId/tickets", authenticate, async (req, res) => {
 })
 
 // Envoyer ou renvoyer le panneau interactif de tickets sur Discord
-router.post("/guilds/:guildId/tickets/send-panel", authenticate, async (req, res) => {
+router.post("/guilds/:guildId/tickets/send-panel", authenticate, requireGuildChannel, async (req, res) => {
   const { guildId } = req.params
   const {
     channelId,
@@ -150,7 +154,7 @@ router.post("/guilds/:guildId/tickets/send-panel", authenticate, async (req, res
 })
 
 // Fermer un salon de ticket depuis le web
-router.delete("/guilds/:guildId/tickets/:channelId", authenticate, async (req, res) => {
+router.delete("/guilds/:guildId/tickets/:channelId", authenticate, requireGuildChannel, async (req, res) => {
   const { channelId } = req.params
   const token = getBotToken()
 
@@ -171,7 +175,7 @@ router.delete("/guilds/:guildId/tickets/:channelId", authenticate, async (req, r
 // ==========================================
 // MODULE 4 : EMBED BUILDER (ENVOI D'ANNONCES)
 // ==========================================
-router.post("/guilds/:guildId/embed", authenticate, async (req, res) => {
+router.post("/guilds/:guildId/embed", authenticate, requireGuildChannel, async (req, res) => {
   const { guildId } = req.params
   const {
     channelId,
@@ -372,7 +376,7 @@ router.get("/guilds/:guildId/giveaways", authenticate, async (req, res) => {
 })
 
 // 2. Créer et lancer un giveaway depuis le panel
-router.post("/guilds/:guildId/giveaways", authenticate, async (req, res) => {
+router.post("/guilds/:guildId/giveaways", authenticate, requireGuildChannel, async (req, res) => {
   const { guildId } = req.params
   const {
     prize,
@@ -389,6 +393,10 @@ router.post("/guilds/:guildId/giveaways", authenticate, async (req, res) => {
   }
   if (!prize || !String(prize).trim()) {
     return res.status(400).json({ error: "Le lot à gagner (prize) est requis" })
+  }
+
+  if (rewardType === "role" && !isSnowflake(rewardRoleId)) {
+    return res.status(400).json({ error: "Rôle à offrir invalide" })
   }
 
   const duration = Math.max(1, Number.parseInt(durationMinutes, 10) || 60)
@@ -512,7 +520,7 @@ async function distributeApiRewards(db, token, guildId, giveaway, winners) {
   }
 
   // 3. Rôle Discord
-  if (giveaway.rewardType === "role" && giveaway.rewardRoleId && token) {
+  if (giveaway.rewardType === "role" && isSnowflake(giveaway.rewardRoleId) && token) {
     for (const wid of winners) {
       await axios.put(
         `https://discord.com/api/guilds/${guildId}/members/${wid}/roles/${giveaway.rewardRoleId}`,
@@ -594,7 +602,7 @@ router.post("/guilds/:guildId/giveaways/:id/end", authenticate, async (req, res)
     await distributeApiRewards(db, token, guildId, giveaway, winners)
 
     // Mettre à jour Discord si bot token présent
-    if (token && giveaway.channelId) {
+    if (token && await isGuildChannel(guildId, giveaway.channelId, token).catch(() => false)) {
       const winnersMentions =
         winners.length > 0
           ? winners.map((wid) => `<@${wid}>`).join(", ")
@@ -710,7 +718,7 @@ router.post("/guilds/:guildId/giveaways/:id/reroll", authenticate, async (req, r
     // Distribuer les récompenses aux nouveaux gagnants
     await distributeApiRewards(db, token, guildId, giveaway, winners)
 
-    if (token && giveaway.channelId) {
+    if (token && await isGuildChannel(guildId, giveaway.channelId, token).catch(() => false)) {
       const announcement = formatApiAnnouncement(giveaway, winners)
       await axios.post(
         `https://discord.com/api/channels/${giveaway.channelId}/messages`,
@@ -837,10 +845,7 @@ function findBestTextChannel(channels = [], preferredChannelId = null) {
 }
 
 router.post("/admin/broadcast-update", authenticate, async (req, res) => {
-  const BOT_OWNER_IDS = ["857574003162349588", "313768826477150218"]
-  if (process.env.OWNER_ID) BOT_OWNER_IDS.push(process.env.OWNER_ID)
-
-  if (!BOT_OWNER_IDS.includes(req.user?.id)) {
+  if (!isBotOwner(req.user?.id)) {
     return res.status(403).json({ error: "Accès refusé : réservé aux propriétaires du bot." })
   }
 
@@ -971,7 +976,7 @@ router.post("/admin/broadcast-update", authenticate, async (req, res) => {
 // ==========================================
 // MODULE 7 : GITHUB WEBHOOK (AUTO BROADCAST SUR RELEASE)
 // ==========================================
-router.post("/webhooks/github", async (req, res) => {
+router.post("/webhooks/github", verifyGithubSignature, async (req, res) => {
   const event = req.headers["x-github-event"]
   const payload = req.body || {}
 
@@ -1261,7 +1266,7 @@ router.get("/guilds/:guildId/stats", authenticate, async (req, res) => {
 // ==========================================
 // MODULE 11 : REACTION ROLES (SELF-ROLES)
 // ==========================================
-router.post("/guilds/:guildId/reaction-roles/send", authenticate, async (req, res) => {
+router.post("/guilds/:guildId/reaction-roles/send", authenticate, requireGuildChannel, async (req, res) => {
   const { guildId } = req.params
   const {
     id,
@@ -1413,7 +1418,7 @@ router.delete("/guilds/:guildId/reaction-roles/:id", authenticate, async (req, r
     }
 
     // Tenter de supprimer le message sur Discord si token et salon disponibles
-    if (token && target.channelId && target.messageId) {
+    if (token && isSnowflake(target.messageId) && await isGuildChannel(guildId, target.channelId, token).catch(() => false)) {
       try {
         await axios.delete(`https://discord.com/api/v10/channels/${target.channelId}/messages/${target.messageId}`, {
           headers: { Authorization: `Bot ${token}` }
@@ -1679,7 +1684,7 @@ router.delete("/guilds/:guildId/integrations/twitch/:alertId", authenticate, asy
 // ==========================================
 
 // Créer et envoyer un formulaire sur Discord
-router.post("/guilds/:guildId/forms/send", authenticate, async (req, res) => {
+router.post("/guilds/:guildId/forms/send", authenticate, requireGuildChannel, async (req, res) => {
   const { guildId } = req.params
   const {
     id,
@@ -1813,7 +1818,7 @@ router.delete("/guilds/:guildId/forms/:formId", authenticate, async (req, res) =
       return res.status(404).json({ error: "Formulaire introuvable." })
     }
 
-    if (token && target.channelId && target.messageId) {
+    if (token && isSnowflake(target.messageId) && await isGuildChannel(guildId, target.channelId, token).catch(() => false)) {
       try {
         await axios.delete(`https://discord.com/api/v10/channels/${target.channelId}/messages/${target.messageId}`, {
           headers: { Authorization: `Bot ${token}` }
@@ -1890,6 +1895,10 @@ router.post("/guilds/:guildId/trivia/trigger", authenticate, async (req, res) =>
     const channelId = triviaCfg.channelId
     if (!channelId) {
       return res.status(400).json({ error: "Aucun salon cible n'a été configuré pour la Question du Jour. Définissez-en un dans les paramètres." })
+    }
+
+    if (!(await isGuildChannel(guildId, channelId, token))) {
+      return res.status(400).json({ error: "Le salon configuré n'appartient pas à ce serveur." })
     }
 
     // Sélection de la question

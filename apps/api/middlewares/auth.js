@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken"
+import { decrypt } from "@sparcky/database"
 
 export function authenticate(req, res, next) {
   const authHeader = req.headers.authorization
@@ -16,12 +17,14 @@ export function authenticate(req, res, next) {
   }
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET)
-    next()
+    const payload = jwt.verify(token, process.env.JWT_SECRET)
+    // Le token Discord est chiffré dans le JWT (les anciens JWT en clair restent lisibles)
+    req.user = { ...payload, access_token: decrypt(payload.access_token) }
   } catch (e) {
     if (e?.name === "TokenExpiredError") {
       return res.status(401).json({ error: "Token expired" })
     }
     return res.status(401).json({ error: "Invalid token" })
   }
+  next()
 }
