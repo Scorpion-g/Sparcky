@@ -97,5 +97,7 @@ client.commands = new Map();
     await client.login(process.env.TOKEN);
   } catch (error) {
     console.error('Erreur au lancement du bot:', error);
+    // Laisse Docker relancer le conteneur plutôt que de rester en ligne sans bot
+    process.exit(1);
   }
 })();

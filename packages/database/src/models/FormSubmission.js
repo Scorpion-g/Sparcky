@@ -21,6 +21,7 @@ const formSubmissionSchema = new mongoose.Schema(
     },
     messageId: { type: String, default: null }, // ID du message envoyé dans le salon staff
     channelId: { type: String, default: null }, // Salon staff
+    ticketChannelId: { type: String, default: null }, // Salon privé créé pour le candidat
     reviewedBy: { type: String, default: null },
     reviewedByName: { type: String, default: null },
     reviewedAt: { type: Date, default: null }

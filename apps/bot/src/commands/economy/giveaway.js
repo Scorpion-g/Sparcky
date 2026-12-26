@@ -237,6 +237,8 @@ module.exports = {
     }
 
     if (subcommand === "end") {
+      // Le tirage et la distribution peuvent dépasser les 3 s accordées par Discord
+      await interaction.deferReply({ ephemeral: true });
       const giveawayId = interaction.options.getString("giveaway_id");
       const giveaway = await Giveaway.findOne({
         _id: giveawayId,
@@ -244,16 +246,14 @@ module.exports = {
       });
 
       if (!giveaway) {
-        return interaction.reply({
+        return interaction.editReply({
           content: await interaction.t("ECONOMY.GIVEAWAY.NOT_FOUND"),
-          ephemeral: true,
         });
       }
 
       if (giveaway.isEnded) {
-        return interaction.reply({
+        return interaction.editReply({
           content: await interaction.t("ECONOMY.GIVEAWAY.ALREADY_ENDED"),
-          ephemeral: true,
         });
       }
 
@@ -263,15 +263,16 @@ module.exports = {
           ? finished.winners.map((id) => `<@${id}>`).join(", ")
           : "*Aucun gagnant*";
 
-      return interaction.reply({
+      return interaction.editReply({
         content: await interaction.t("ECONOMY.GIVEAWAY.END.SUCCESS", {
           winners: winnersMentions,
         }),
-        ephemeral: true,
       });
     }
 
     if (subcommand === "reroll") {
+      // Le tirage et la distribution peuvent dépasser les 3 s accordées par Discord
+      await interaction.deferReply({ ephemeral: true });
       const giveawayId = interaction.options.getString("giveaway_id");
       const giveaway = await Giveaway.findOne({
         _id: giveawayId,
@@ -279,37 +280,33 @@ module.exports = {
       });
 
       if (!giveaway) {
-        return interaction.reply({
+        return interaction.editReply({
           content: await interaction.t("ECONOMY.GIVEAWAY.NOT_FOUND"),
-          ephemeral: true,
         });
       }
 
       if (!giveaway.isEnded) {
-        return interaction.reply({
+        return interaction.editReply({
           content: await interaction.t("ECONOMY.GIVEAWAY.NOT_ENDED"),
-          ephemeral: true,
         });
       }
 
       const result = await rerollGiveaway(interaction.client, giveaway);
       if (!result.success) {
-        return interaction.reply({
+        return interaction.editReply({
           content:
             result.reason === "NO_PARTICIPANTS"
               ? await interaction.t("ECONOMY.GIVEAWAY.REROLL.NO_PARTICIPANTS")
               : "Impossible d'effectuer le reroll pour ce giveaway.",
-          ephemeral: true,
         });
       }
 
       const winnersMentions = result.winners.map((w) => `<@${w}>`).join(", ");
 
-      return interaction.reply({
+      return interaction.editReply({
         content: await interaction.t("ECONOMY.GIVEAWAY.REROLL.SUCCESS", {
           winners: winnersMentions,
         }),
-        ephemeral: true,
       });
     }
 

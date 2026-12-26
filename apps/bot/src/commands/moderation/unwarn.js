@@ -6,6 +6,7 @@ const {
 
 const Warn = require("../../models/Warn");
 const GuildConfiguration = require("../../models/GuildConfiguration");
+const { checkRoleHierarchy } = require("../../utils/hierarchyCheck");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -30,6 +31,7 @@ module.exports = {
         .setDescriptionLocalizations({
           "en-US": "Number of warnings to remove",
         })
+        .setMinValue(1)
         .setRequired(true),
     )
     .addStringOption((option) =>
@@ -60,6 +62,9 @@ module.exports = {
       .catch(() => null);
     if (!member)
       return interaction.editReply(await interaction.t("ERRORS.MEMBER_NOT_IN_GUILD"));
+
+    const { canAct, reason: hierarchyError } = checkRoleHierarchy(interaction, member);
+    if (!canAct) return interaction.editReply(`❌ ${hierarchyError}`);
 
     const warn = await Warn.findOne({
       userId: member.id,

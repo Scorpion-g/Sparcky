@@ -252,6 +252,9 @@
     },
 
     "CLOSE": {
+      "NO_LOG_CHANNEL": "❌ Aucun salon de logs de tickets n'est accessible : le ticket n'a pas été fermé pour ne pas perdre sa transcription. Configurez-en un, ou supprimez ce salon à la main.",
+      "IN_PROGRESS": "⏳ Ce ticket est déjà en cours de fermeture.",
+      "FAILED": "❌ Le ticket n'a pas pu être fermé. Vérifiez mes permissions ici et dans le salon de logs.",
       "LOG": {
         "TITLE": "📕 Ticket Fermé",
         "DESCRIPTION": "Le ticket **{{channel}}** a été fermé par **{{user}}**."
@@ -371,6 +374,7 @@
       "NOT_FOUND": "❌ Article inexistant.",
       "OUT_OF_STOCK": "❌ Article en rupture.",
       "INSUFFICIENT_FUNDS": "❌ Solde insuffisant.",
+      "DELIVERY_UNCERTAIN": "⚠️ Le serveur Minecraft n'a pas confirmé la livraison de **{{name}}**. Vérifiez en jeu : si vous n'avez rien reçu, contactez le staff pour être remboursé de {{price}} crédits.",
       "ROLE_REQUIRED": "❌ Choisissez le rôle à vendre avec l'option `role`.",
       "ROLE_UNAVAILABLE": "❌ Ce rôle ne peut pas être attribué pour le moment. Vous n'avez pas été débité.",
       "ROLE_ALREADY_OWNED": "❌ Vous possédez déjà ce rôle.",

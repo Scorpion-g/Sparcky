@@ -12,6 +12,7 @@ const logger = require("../../utils/logger");
 const { attachT } = require("../../utils/t");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const FormSubmission = require("../../models/FormSubmission");
+const { closeTicket } = require("../../utils/ticketCloser");
 
 module.exports = {
   name: "interactionCreate",
@@ -47,6 +48,10 @@ module.exports = {
         return interaction.editReply({
           content: `🎉 Félicitations ! Vous avez réclamé vos récompenses de quêtes :\n💰 **+${result.totalCoins} pièces**\n⭐ **+${result.totalXp} points d'XP**${bonusNotice}`
         });
+      }
+
+      if (interaction.customId === "ticket_close") {
+        return closeTicket(interaction);
       }
 
       // 1.2 Rôles par Réaction (Boutons simples)

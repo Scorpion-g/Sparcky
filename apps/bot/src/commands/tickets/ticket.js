@@ -6,6 +6,7 @@ const {
   StringSelectMenuBuilder,
   ChannelType,
 } = require("discord.js");
+const { closeTicket } = require("../../utils/ticketCloser");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -203,70 +204,7 @@ module.exports = {
     }
 
     if (subcommand === "close") {
-      const channel = interaction.channel;
-      const existingTicket = await TicketSettings.findOne({
-        guildId: guild.id,
-      });
-
-      if (!existingTicket) {
-        return interaction.reply({
-          content: await interaction.t("TICKET.NOT_CONFIGURED"),
-          ephemeral: true,
-        });
-      }
-
-      if (!channel.name.startsWith("ticket-")) {
-        return interaction.reply({
-          content: await interaction.t("TICKET.NOT_A_TICKET"),
-          ephemeral: true,
-        });
-      }
-
-      if (
-        !interaction.member.roles.cache.has(existingTicket.supportRoleId) &&
-        !interaction.member.permissions.has(PermissionFlagsBits.Administrator)
-      ) {
-        return interaction.reply({
-          content: await interaction.t("TICKET.CLOSE_NO_PERMISSION"),
-          ephemeral: true,
-        });
-      }
-
-      await interaction.deferReply({ ephemeral: true });
-
-      const discordTranscripts = require("discord-html-transcripts");
-      const transcript = await discordTranscripts.createTranscript(channel, {
-        limit: -1,
-        returnBuffer: false,
-        fileName: await interaction.t("TICKET.TRANSCRIPT_FILENAME", {
-          channel: channel.name,
-        }),
-      });
-
-      const logCh = guild.channels.cache.get(existingTicket.logChannelId);
-      if (logCh && logCh.isTextBased()) {
-        const logEmbed = new EmbedBuilder()
-          .setTitle(await interaction.t("TICKET.CLOSE.LOG.TITLE"))
-          .setDescription(
-            await interaction.t("TICKET.CLOSE.LOG.DESCRIPTION", {
-              channel: channel.name,
-              user: interaction.user.tag,
-            }),
-          )
-          .setColor("#ff0000")
-          .setTimestamp();
-
-        await logCh.send({
-          embeds: [logEmbed],
-          files: [transcript],
-        });
-      }
-
-      await channel.delete().catch(() => {});
-
-      return interaction.editReply({
-        content: await interaction.t("TICKET.CLOSE.SUCCESS"),
-      }).catch(() => {});
+      return closeTicket(interaction);
     }
   },
 };

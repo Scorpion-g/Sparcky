@@ -76,6 +76,7 @@ module.exports = {
               fr: "Prix de l'article",
               "en-US": "Item price",
             })
+            .setMinValue(0)
             .setRequired(true),
         )
         .addStringOption((opt) =>
@@ -151,6 +152,7 @@ module.exports = {
               fr: "Stock (-1 pour illimité)",
               "en-US": "Stock (-1 for unlimited)",
             })
+            .setMinValue(-1)
             .setRequired(false),
         ),
     )
@@ -353,6 +355,13 @@ module.exports = {
             throw new Error(rconResponse);
           }
         } catch (rconErr) {
+          // Commande partie sans réponse : rembourser offrirait l'article si elle a été exécutée
+          if (rconErr.commandSent) {
+            logger.warn(`[SHOP] Livraison incertaine de "${shopItem.name}" à ${userId} (serveur ${guildId}), achat non remboursé: ${rconErr.message}`);
+            return interaction.editReply({
+              content: await interaction.t("SHOP.ERRORS.DELIVERY_UNCERTAIN", { name: shopItem.name, price: shopItem.price }),
+            });
+          }
           await credit(userId, guildId, shopItem.price);
           await releaseStock();
           return interaction.editReply({

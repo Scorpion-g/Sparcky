@@ -48,6 +48,11 @@ const giveawaySchema = new mongoose.Schema(
       type: [String], // Array of winning user IDs
       default: [],
     },
+    // Gagnants remplacés par un reroll : exclus des tirages suivants
+    previousWinners: {
+      type: [String],
+      default: [],
+    },
     hostedBy: {
       type: String,
       default: null,

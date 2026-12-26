@@ -39,6 +39,38 @@ module.exports = {
 
       const reason = await t({ guildId: message.guild.id }, "AUTOMOD.ANTILINK.REASON");
 
+      // Avant addWarn : sinon ce timeout court remplacerait celui, plus long, de l'auto-sanction
+      if (
+        message.guild.members.me.permissions.has(PermissionFlagsBits.ModerateMembers)
+      ) {
+        const member = await message.guild.members.fetch(message.author.id);
+        if (member.moderatable) {
+          const ms = 10_000;
+          await member.timeout(ms, reason).catch(() => {});
+
+          const timeoutMessage = await message.channel.send({
+            content: await t(
+              { guildId: message.guild.id },
+              "AUTOMOD.TIMEOUT.MESSAGE",
+              { memberId: message.author.id, seconds: 10 },
+            ),
+            embeds: [
+              new EmbedBuilder()
+                .setColor("#FFA500")
+                .setDescription(
+                  await t(
+                    { guildId: message.guild.id },
+                    "AUTOMOD.TIMEOUT.DESCRIPTION",
+                  ),
+                )
+                .setTimestamp(),
+            ],
+          }).catch(() => null); // sans droit d'écriture, le warn doit quand même être enregistré
+          if (timeoutMessage?.deletable)
+            setTimeout(() => timeoutMessage.delete().catch(() => {}), 5000);
+        }
+      }
+
       // Ajouter un warn à l'utilisateur
       const warnCount = await addWarn(message.member, reason);
 
@@ -102,38 +134,6 @@ module.exports = {
           )
           .setTimestamp();
         logChannel.send({ embeds: [logEmbed] }).catch(() => {});
-      }
-
-      // Timeout
-      if (
-        message.guild.members.me.permissions.has(PermissionFlagsBits.ModerateMembers)
-      ) {
-        const member = await message.guild.members.fetch(message.author.id);
-        if (member.moderatable) {
-          const ms = 10_000;
-          await member.timeout(ms, reason).catch(() => {});
-
-          const timeoutMessage = await message.channel.send({
-            content: await t(
-              { guildId: message.guild.id },
-              "AUTOMOD.TIMEOUT.MESSAGE",
-              { memberId: message.author.id, seconds: 10 },
-            ),
-            embeds: [
-              new EmbedBuilder()
-                .setColor("#FFA500")
-                .setDescription(
-                  await t(
-                    { guildId: message.guild.id },
-                    "AUTOMOD.TIMEOUT.DESCRIPTION",
-                  ),
-                )
-                .setTimestamp(),
-            ],
-          });
-          if (timeoutMessage.deletable)
-            setTimeout(() => timeoutMessage.delete().catch(() => {}), 5000);
-        }
       }
     } catch (error) {
       logger.error("Erreur lors de la gestion de l'antilink :", error);

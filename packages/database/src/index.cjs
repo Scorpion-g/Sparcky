@@ -11,6 +11,7 @@ const FormSubmission = require("./models/FormSubmission");
 const Lottery = require("./models/Lottery");
 const { defaultGuildConfig } = require("./defaults");
 const { encrypt, decrypt } = require("./crypto");
+const { drawWinners, reclaimCoinsUpdate } = require("./giveawayDraw");
 const {
   CURRENT_VERSION,
   CHANGELOGS,
@@ -36,6 +37,8 @@ module.exports = {
   defaultGuildConfig,
   encrypt,
   decrypt,
+  drawWinners,
+  reclaimCoinsUpdate,
   CURRENT_VERSION,
   CHANGELOGS,
   getLatestChangelog,

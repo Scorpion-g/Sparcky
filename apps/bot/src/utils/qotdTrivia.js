@@ -207,19 +207,8 @@ async function postDailyTrivia(client, guildId) {
     const guildConfig = await GuildConfiguration.findOne({ guildId }).lean();
     if (guildConfig?.trivia?.enabled === false) return false;
 
-    // Trouver le salon cible : trivia.channelId ou salon général/annonces/événements
-    let targetChannel = null;
-    if (guildConfig?.trivia?.channelId) {
-      targetChannel = guild.channels.cache.get(guildConfig.trivia.channelId);
-    }
-    if (!targetChannel) {
-      targetChannel = guild.channels.cache.find(c => {
-        if (c.type !== 0) return false; // GUILD_TEXT
-        const n = c.name.toLowerCase();
-        return n.includes("trivia") || n.includes("qotd") || n.includes("evenement") || n.includes("évenement") || n.includes("general") || n.includes("discut");
-      });
-    }
-
+    // Aucun salon choisi (ou salon supprimé) : ne jamais deviner où publier
+    const targetChannel = guild.channels.cache.get(guildConfig?.trivia?.channelId);
     if (!targetChannel) return false;
 
     // Déterminer le pool de questions selon la configuration

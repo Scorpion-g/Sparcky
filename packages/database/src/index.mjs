@@ -14,6 +14,8 @@ export const {
   defaultGuildConfig,
   encrypt,
   decrypt,
+  drawWinners,
+  reclaimCoinsUpdate,
   CURRENT_VERSION,
   CHANGELOGS,
   getLatestChangelog,

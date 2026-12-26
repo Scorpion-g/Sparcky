@@ -19,16 +19,14 @@ const VOTE_REWARD_COINS = 1000;
 const VOTE_REWARD_XP = 500;
 
 /**
- * Vérifie auprès de l'API Top.gg si l'utilisateur a voté (si token configuré)
+ * Vérifie auprès de l'API Top.gg si l'utilisateur a voté
+ * @returns {Promise<boolean|null>} null si Top.gg n'a pas pu répondre
  */
 async function checkTopGgVote(botId, userId) {
-  const token = process.env.TOPGG_TOKEN;
-  if (!token) return null; // Pas de token configuré, fallback sur cooldown local
-
   try {
     const res = await fetch(`https://top.gg/api/bots/${botId}/check?userId=${userId}`, {
       headers: {
-        Authorization: token,
+        Authorization: process.env.TOPGG_TOKEN,
       },
     });
     if (!res.ok) {
@@ -86,6 +84,8 @@ module.exports = {
       let user = await User.findOne(query);
       const now = Date.now();
       let canClaim = true;
+      // Sans jeton Top.gg, aucun vote n'est vérifiable : aucune récompense
+      const canVerifyVotes = Boolean(process.env.TOPGG_TOKEN);
       let nextVoteTimestamp = 0;
 
       if (user && user.lastVote) {
@@ -102,13 +102,15 @@ module.exports = {
         .setTitle("⭐ Soutenir Sparcky sur Top.gg")
         .setDescription(
           `Votez pour **Sparcky** sur Top.gg pour faire monter le bot dans le classement et débloquer des récompenses exclusives !\n\n` +
+          (canVerifyVotes ? "" : "⚠️ **Les récompenses de vote sont momentanément indisponibles.**\n\n") +
           `🎁 **Récompenses de vote :**\n` +
           `• **+${VOTE_REWARD_COINS} ${currencySymbol}** ajoutés à votre solde\n` +
           `• **+${VOTE_REWARD_XP} ⭐ XP** pour progresser dans vos niveaux\n` +
           `• Récompense récupérable **toutes les 12 heures**\n\n` +
-          (canClaim
+          (canClaim && canVerifyVotes
             ? "✅ **Votre vote est disponible !** Cliquez sur le bouton pour voter, puis réclamez votre bonus !"
-            : `⏳ **Vote en attente :** Prochain vote disponible <t:${nextVoteTimestamp}:R> (<t:${nextVoteTimestamp}:t>).`)
+            : "") +
+          (canClaim ? "" : `⏳ **Vote en attente :** Prochain vote disponible <t:${nextVoteTimestamp}:R> (<t:${nextVoteTimestamp}:t>).`)
         )
         .setThumbnail(interaction.client.user?.displayAvatarURL?.() || null)
         .setFooter({ text: "Merci pour votre soutien envers Sparcky ! • sparcky.matteoriviere.fr" })
@@ -133,14 +135,16 @@ module.exports = {
         .setURL(inviteUrl)
         .setEmoji("➕");
 
-      const row = new ActionRowBuilder().addComponents(voteButton, claimButton, inviteButton);
+      const row = new ActionRowBuilder().addComponents(
+        canVerifyVotes ? [voteButton, claimButton, inviteButton] : [voteButton, inviteButton]
+      );
 
       const response = await interaction.editReply({
         embeds: [embed],
         components: [row],
       });
 
-      if (!canClaim) return;
+      if (!canClaim || !canVerifyVotes) return;
 
       // Collecteur pour le bouton interactif de récupération
       const collector = response.createMessageComponentCollector({
@@ -159,9 +163,14 @@ module.exports = {
 
         await btnInteraction.deferUpdate();
 
-        // Si Top.gg Token est configuré, vérifier en direct
         const hasVotedOnline = await checkTopGgVote(clientId, interaction.user.id);
-        if (hasVotedOnline === false) {
+        if (hasVotedOnline === null) {
+          return btnInteraction.followUp({
+            content: "⚠️ Top.gg ne répond pas pour le moment, votre vote n'a pas pu être vérifié. Réessayez dans quelques minutes.",
+            ephemeral: true,
+          });
+        }
+        if (!hasVotedOnline) {
           return btnInteraction.followUp({
             content: `⚠️ Nous n'avons pas encore détecté votre vote sur Top.gg ! Cliquez sur le lien pour voter : ${topggVoteUrl}`,
             ephemeral: true,

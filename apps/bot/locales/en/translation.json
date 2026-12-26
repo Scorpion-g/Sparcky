@@ -252,6 +252,9 @@
     },
 
     "CLOSE": {
+      "NO_LOG_CHANNEL": "❌ No ticket log channel is reachable: the ticket was not closed so its transcript isn't lost. Set one up, or delete this channel manually.",
+      "IN_PROGRESS": "⏳ This ticket is already being closed.",
+      "FAILED": "❌ The ticket could not be closed. Check my permissions here and in the log channel.",
       "LOG": {
         "TITLE": "📕 Ticket Closed",
         "DESCRIPTION": "Ticket **{{channel}}** was closed by **{{user}}**."
@@ -371,6 +374,7 @@
       "NOT_FOUND": "❌ Item not found.",
       "OUT_OF_STOCK": "❌ Item out of stock.",
       "INSUFFICIENT_FUNDS": "❌ Insufficient funds.",
+      "DELIVERY_UNCERTAIN": "⚠️ The Minecraft server did not confirm the delivery of **{{name}}**. Check in game: if you received nothing, contact the staff for a refund of {{price}} credits.",
       "ROLE_REQUIRED": "❌ Choose the role to sell with the `role` option.",
       "ROLE_UNAVAILABLE": "❌ This role can't be granted right now. You have not been charged.",
       "ROLE_ALREADY_OWNED": "❌ You already have this role.",

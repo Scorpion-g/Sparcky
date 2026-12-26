@@ -3,6 +3,7 @@ const Giveaway = require("../models/Giveaway");
 const User = require("../models/User");
 const Level = require("../models/Level");
 const logger = require("./logger");
+const { drawWinners, reclaimCoinsUpdate } = require("@sparcky/database");
 
 /**
  * Construit l'embed Discord pour un giveaway
@@ -290,17 +291,7 @@ async function finishGiveaway(client, giveawayDoc) {
 
     const guild = client.guilds.cache.get(doc.guildId);
     const channel = guild?.channels?.cache?.get(doc.channelId);
-    const participants = [...(doc.participants || [])];
-
-    // Tirer au sort les gagnants de façon aléatoire et sans doublon
-    const winners = [];
-    const pool = [...participants];
-
-    const countToPick = Math.min(doc.winnersCount || 1, pool.length);
-    while (winners.length < countToPick && pool.length > 0) {
-      const randomIndex = Math.floor(Math.random() * pool.length);
-      winners.push(pool.splice(randomIndex, 1)[0]);
-    }
+    const winners = drawWinners(doc.participants, doc.winnersCount);
 
     // Une seule clôture (minuteur, commande ou panel) peut distribuer les gains
     const { modifiedCount } = await Giveaway.updateOne(
@@ -348,23 +339,28 @@ async function rerollGiveaway(client, giveawayDoc) {
 
     const guild = client.guilds.cache.get(doc.guildId);
     const channel = guild?.channels?.cache?.get(doc.channelId);
-    const participants = [...(doc.participants || [])];
-
-    if (participants.length === 0) {
+    const replacedWinners = [...(doc.winners || [])];
+    const previousWinners = [...new Set([...(doc.previousWinners || []), ...replacedWinners])];
+    const winners = drawWinners(doc.participants, doc.winnersCount, previousWinners);
+    if (winners.length === 0) {
       return { success: false, reason: "NO_PARTICIPANTS" };
     }
 
-    const winners = [];
-    const pool = [...participants];
-    const countToPick = Math.min(doc.winnersCount || 1, pool.length);
-    while (winners.length < countToPick && pool.length > 0) {
-      const randomIndex = Math.floor(Math.random() * pool.length);
-      winners.push(pool.splice(randomIndex, 1)[0]);
-    }
-
+    // Deux rerolls simultanés (commande et panel) ne doivent payer qu'une fois
+    const { modifiedCount } = await Giveaway.updateOne(
+      { _id: doc._id, winners: replacedWinners },
+      { $set: { winners, previousWinners, isEnded: true } },
+    );
+    if (!modifiedCount) return { success: false, reason: "ALREADY_REROLLED" };
     doc.winners = winners;
     doc.isEnded = true;
-    await doc.save();
+
+    if (doc.rewardType === "coins" && doc.rewardAmount > 0) {
+      await User.updateMany(
+        { guildId: doc.guildId, userId: { $in: replacedWinners } },
+        reclaimCoinsUpdate(doc.rewardAmount),
+      );
+    }
 
     // Distribution des gains aux nouveaux gagnants
     const { manualRoleWinners } = (await distributeGiveawayRewards(client, doc, winners)) || { manualRoleWinners: [] };

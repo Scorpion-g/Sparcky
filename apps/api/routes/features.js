@@ -2,7 +2,7 @@ import express from "express"
 import { ObjectId } from "mongodb"
 import { authenticate } from "../middlewares/auth.js"
 import { getDb } from "../lib/mongo.js"
-import { CURRENT_VERSION, getChangelog, GITHUB_REPO, getGitHubReleaseUrl } from "@sparcky/database"
+import { CURRENT_VERSION, drawWinners, reclaimCoinsUpdate, getChangelog, GITHUB_REPO, getGitHubReleaseUrl } from "@sparcky/database"
 import axios from "axios"
 import { resolveDiscordUser } from "../lib/discordResolver.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
@@ -696,30 +696,28 @@ router.post("/guilds/:guildId/giveaways/:id/reroll", authenticate, async (req, r
       return res.status(404).json({ error: "Giveaway introuvable" })
     }
 
-    const participants = [...(giveaway.participants || [])]
-    if (participants.length === 0) {
-      return res.status(400).json({ error: "Aucun participant éligible pour relancer le tirage" })
+    const replacedWinners = giveaway.winners ?? []
+    const previousWinners = [...new Set([...(giveaway.previousWinners ?? []), ...replacedWinners])]
+    const winners = drawWinners(giveaway.participants, giveaway.winnersCount, previousWinners)
+    if (winners.length === 0) {
+      return res.status(400).json({ error: "Aucun autre participant éligible pour relancer le tirage" })
     }
 
-    const winners = []
-    const pool = [...participants]
-    const countToPick = Math.min(giveaway.winnersCount || 1, pool.length)
-
-    while (winners.length < countToPick && pool.length > 0) {
-      const idx = Math.floor(Math.random() * pool.length)
-      winners.push(pool.splice(idx, 1)[0])
-    }
-
-    await db.collection("Giveaways").updateOne(
-      { _id: giveaway._id },
-      {
-        $set: {
-          winners,
-          isEnded: true,
-          updatedAt: new Date()
-        }
-      }
+    // Deux rerolls simultanés (commande et panel) ne doivent payer qu'une fois
+    const { modifiedCount } = await db.collection("Giveaways").updateOne(
+      { _id: giveaway._id, winners: giveaway.winners ?? null },
+      { $set: { winners, previousWinners, isEnded: true, updatedAt: new Date() } }
     )
+    if (!modifiedCount) {
+      return res.status(409).json({ error: "Ce tirage vient déjà d'être relancé" })
+    }
+
+    if (giveaway.rewardType === "coins" && giveaway.rewardAmount > 0) {
+      await db.collection("users").updateMany(
+        { guildId, userId: { $in: replacedWinners } },
+        reclaimCoinsUpdate(Number(giveaway.rewardAmount))
+      )
+    }
 
     // Distribuer les récompenses aux nouveaux gagnants
     await distributeApiRewards(db, token, guildId, giveaway, winners)
