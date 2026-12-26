@@ -3,6 +3,7 @@ import { authenticate } from "../middlewares/auth.js"
 import { getDb } from "../lib/mongo.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
 import { isSnowflake } from "../lib/discordGuard.js"
+import { ensureAdministrator, ensureRolesGrantable } from "../lib/roleGuard.js"
 import { randomUUID } from "node:crypto"
 import axios from "axios"
 
@@ -184,6 +185,8 @@ router.post("/guilds/:guildId/shop", authenticate, async (req, res) => {
   if (typeof name !== "string" || !name.trim() || typeof price !== "number") {
     return res.status(400).json({ error: "Nom et prix obligatoires" })
   }
+  if (type === "minecraft" && !ensureAdministrator(req, res)) return
+  if (type === "role" && !(await ensureRolesGrantable(req, res, [roleId]))) return
 
   try {
     const db = await getDb()
@@ -244,8 +247,15 @@ router.put("/guilds/:guildId/shop/:itemId", authenticate, async (req, res) => {
       updates.minecraftCommand = minecraftCommand ? String(minecraftCommand).trim() : null
     }
 
+    const next = { ...existing, ...updates }
+    const changed = field => (next[field] ?? null) !== (existing[field] ?? null)
+    const changesCommand = next.type === "minecraft" && (changed("type") || changed("minecraftCommand"))
+    if (changesCommand && !ensureAdministrator(req, res)) return
+    const changesRole = next.type === "role" && (changed("type") || changed("roleId"))
+    if (changesRole && !(await ensureRolesGrantable(req, res, [next.roleId]))) return
+
     await shopCol.updateOne({ guildId, itemId }, { $set: updates })
-    return res.json({ success: true, item: { ...existing, ...updates } })
+    return res.json({ success: true, item: next })
   } catch (err) {
     console.error("PUT /api/guilds/:guildId/shop/:itemId error:", err)
     return res.status(500).json({ error: "Impossible de mettre à jour l'article" })

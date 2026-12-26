@@ -8,6 +8,7 @@ import { resolveDiscordUser } from "../lib/discordResolver.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
 import { isGuildChannel, isSnowflake } from "../lib/discordGuard.js"
 import { isBotOwner } from "../lib/owners.js"
+import { ensureRolesGrantable } from "../lib/roleGuard.js"
 import { requireGuildChannel } from "../middlewares/guildAccess.js"
 import { verifyGithubSignature } from "../middlewares/webhooks.js"
 
@@ -398,6 +399,7 @@ router.post("/guilds/:guildId/giveaways", authenticate, requireGuildChannel, asy
   if (rewardType === "role" && !isSnowflake(rewardRoleId)) {
     return res.status(400).json({ error: "Rôle à offrir invalide" })
   }
+  if (rewardType === "role" && !(await ensureRolesGrantable(req, res, [rewardRoleId]))) return
 
   const duration = Math.max(1, Number.parseInt(durationMinutes, 10) || 60)
   const winners = Math.max(1, Number.parseInt(winnersCount, 10) || 1)
@@ -1289,6 +1291,8 @@ router.post("/guilds/:guildId/reaction-roles/send", authenticate, requireGuildCh
   if (!Array.isArray(roles) || roles.length === 0) {
     return res.status(400).json({ error: "Au moins un rôle est requis pour ce panneau" })
   }
+  const validRoles = roles.slice(0, 25).filter(r => r && r.roleId)
+  if (!(await ensureRolesGrantable(req, res, validRoles.map(r => r.roleId)))) return
 
   const token = getBotToken()
   if (!token) return res.status(500).json({ error: "DISCORD_BOT_TOKEN manquant" })
@@ -1305,7 +1309,6 @@ router.post("/guilds/:guildId/reaction-roles/send", authenticate, requireGuildCh
     }
 
     const panelId = id || `rr_${Date.now()}`
-    const validRoles = roles.slice(0, 25).filter(r => r && r.roleId)
     const components = []
 
     if (displayType === "dropdown") {
@@ -1712,6 +1715,7 @@ router.post("/guilds/:guildId/forms/send", authenticate, requireGuildChannel, as
   if (!Array.isArray(fields) || fields.length === 0) {
     return res.status(400).json({ error: "Au moins une question est requise pour le formulaire." })
   }
+  if (roleToGiveOnAccept && !(await ensureRolesGrantable(req, res, [roleToGiveOnAccept]))) return
 
   const token = getBotToken()
   if (!token) return res.status(500).json({ error: "DISCORD_BOT_TOKEN manquant." })

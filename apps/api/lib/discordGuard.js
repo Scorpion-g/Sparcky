@@ -12,14 +12,23 @@ export function isSnowflake(value) {
   return typeof value === "string" && /^\d{17,20}$/.test(value)
 }
 
-export function checkAdmin(guild) {
+function hasAnyPermission(guild, flags) {
   if (guild?.owner) return true
   try {
-    const perms = BigInt(guild?.permissions ?? "0")
-    return (perms & (DISCORD_PERM_ADMINISTRATOR | DISCORD_PERM_MANAGE_GUILD)) !== 0n
+    return (BigInt(guild?.permissions ?? "0") & flags) !== 0n
   } catch {
     return false
   }
+}
+
+/** Vrai si l'utilisateur peut gérer le serveur (Administrateur ou Gérer le serveur). */
+export function checkAdmin(guild) {
+  return hasAnyPermission(guild, DISCORD_PERM_ADMINISTRATOR | DISCORD_PERM_MANAGE_GUILD)
+}
+
+/** Vrai seulement pour la permission Administrateur ou le propriétaire. */
+export function isAdministrator(guild) {
+  return hasAnyPermission(guild, DISCORD_PERM_ADMINISTRATOR)
 }
 
 /**

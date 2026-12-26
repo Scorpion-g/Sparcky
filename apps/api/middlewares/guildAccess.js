@@ -22,6 +22,7 @@ export async function requireGuildAdmin(req, res, next) {
   if (!guild || !checkAdmin(guild)) {
     return res.status(403).json({ error: "Vous n'avez pas la permission de gérer ce serveur." })
   }
+  req.discordGuild = guild
   next()
 }
 

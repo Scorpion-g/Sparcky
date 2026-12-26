@@ -457,6 +457,12 @@ module.exports = {
           return interaction.reply({ embeds: [embed], ephemeral: true });
         }
 
+        // Le mot de passe RCON enregistré serait envoyé à la nouvelle adresse
+        const redirectsRcon = ip && config.minecraft.rconPassword && ip.trim() !== config.minecraft.ip;
+        if (redirectsRcon && !interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+          return interaction.reply({ content: await interaction.t("ERRORS.MINECRAFT_ADMIN_ONLY"), ephemeral: true });
+        }
+
         if (ip) config.minecraft.ip = ip.trim();
         if (port) config.minecraft.port = port;
         if (name) config.minecraft.name = name.trim();

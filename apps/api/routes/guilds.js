@@ -5,6 +5,8 @@ import { getGuildConfig, setGuildConfig } from "../lib/guildConfigRepo.js"
 import { getDb } from "../lib/mongo.js"
 import { encrypt } from "@sparcky/database"
 import { executeRcon } from "../lib/rcon.js"
+import { ensureAdministrator, ensureRolesGrantable } from "../lib/roleGuard.js"
+import { changesRcon, newlyGrantedRoles } from "../lib/privilegedConfig.js"
 import { resolveMinecraftTarget, resolvePublicHost } from "../lib/networkGuard.js"
 
 const router = express.Router()
@@ -221,6 +223,7 @@ router.get("/guilds/:guildId/config", authenticate, async (req, res) => {
 router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
   const { guildId } = req.params
   const patch = req.body || {}
+  const current = await getGuildConfig(guildId)
 
   const cleanBadWords = Array.isArray(patch.badWords)
     ? patch.badWords
@@ -238,7 +241,6 @@ router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
 
   let cleanMinecraft = undefined
   if (patch.minecraft && typeof patch.minecraft === "object") {
-    const current = await getGuildConfig(guildId)
     const existingMc = current?.minecraft || {}
 
     let rconPassword = existingMc.rconPassword || null
@@ -271,6 +273,13 @@ router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
     }
   }
 
+  const cleanAutoRole = cleanChannel(patch.autoRole)
+  const cleanLevelRoles = Array.isArray(patch.levelRoles) ? patch.levelRoles.filter(r => r && r.level > 0 && r.roleId) : undefined
+
+  const requested = { minecraft: cleanMinecraft, autoRole: cleanAutoRole, levelRoles: cleanLevelRoles }
+  if (changesRcon(current, requested) && !ensureAdministrator(req, res)) return
+  if (!(await ensureRolesGrantable(req, res, newlyGrantedRoles(current, requested)))) return
+
   // Whitelist
   const next = await setGuildConfig(guildId, {
     welcomeChannel: cleanChannel(patch.welcomeChannel),
@@ -289,7 +298,7 @@ router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
     leaveThumbnail: typeof patch.leaveThumbnail === "boolean" ? patch.leaveThumbnail : undefined,
     leaveImage: typeof patch.leaveImage === "string" ? patch.leaveImage.slice(0, 512) : (patch.leaveImage === null ? null : undefined),
 
-    autoRole: cleanChannel(patch.autoRole),
+    autoRole: cleanAutoRole,
     modLogChannel: cleanChannel(patch.modLogChannel),
     vocChannelId: cleanChannel(patch.vocChannelId),
     announcementChannel: cleanChannel(patch.announcementChannel),
@@ -328,7 +337,7 @@ router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
     // Niveaux & XP
     xpEnabled: typeof patch.xpEnabled === "boolean" ? patch.xpEnabled : undefined,
     xpChannelId: cleanChannel(patch.xpChannelId),
-    levelRoles: Array.isArray(patch.levelRoles) ? patch.levelRoles.filter(r => r && r.level > 0 && r.roleId) : undefined,
+    levelRoles: cleanLevelRoles,
 
     // Tickets
     ticketEnabled: typeof patch.ticketEnabled === "boolean" ? patch.ticketEnabled : undefined,
@@ -512,6 +521,7 @@ router.post("/guilds/:guildId/minecraft/test-rcon", authenticate, async (req, re
 })
 
 router.post("/guilds/:guildId/minecraft/rcon-exec", authenticate, async (req, res) => {
+  if (!ensureAdministrator(req, res)) return
   try {
     const { command } = req.body || {}
     if (!command || typeof command !== "string" || !command.trim()) {

@@ -9,6 +9,7 @@ const User = require("../../src/models/User");
 const antiRaid = require("../../src/events/autoModeration/antiRaid");
 const giveaway = require("../../src/commands/economy/giveaway");
 const shop = require("../../src/commands/shop/shop");
+const setup = require("../../src/commands/setup/setup");
 const { JOIN_THRESHOLD } = require("../../src/data/antiRaidConfig");
 
 const BOT_POSITION = 10;
@@ -26,7 +27,7 @@ function fakeInteraction({ options = {}, subcommand, memberPosition = 5, permiss
     member: { id: "u", permissions: new PermissionsBitField(permissions), roles: { highest: { position: memberPosition }, cache: new Map() } },
     memberPermissions: new PermissionsBitField(permissions),
     guild: { id: "g", ownerId, members: { me: { roles: { highest: { position: BOT_POSITION } } } }, roles: { fetch: async (id) => options.guildRoles?.[id] ?? null } },
-    options: { getSubcommand: () => subcommand, getString: get, getInteger: get, getRole: get, getChannel: get },
+    options: { getSubcommand: () => subcommand, getString: get, getInteger: get, getBoolean: get, getRole: get, getChannel: get },
     t: async (key) => key,
     deferReply: async () => {},
     reply,
@@ -104,4 +105,16 @@ test("anti-raid : seules les arrivées d'une vague sont expulsées", async (t) =
   assert.deepEqual(kicked, []);
   await join("vague");
   assert.deepEqual(kicked, ["vague"]);
+});
+
+test("/setup minecraft : seul un administrateur redirige un RCON déjà configuré", async (t) => {
+  const run = async (permissions, rconPassword) => {
+    const config = { minecraft: { ip: "mc.example.org", rconPassword }, save: async () => {} };
+    t.mock.method(GuildConfiguration, "findOne", async () => config);
+    await setup.execute(fakeInteraction({ subcommand: "minecraft", options: { ip: "autre.example.org" }, permissions }));
+    return config.minecraft.ip;
+  };
+  assert.equal(await run(PermissionFlagsBits.ManageGuild, "x"), "mc.example.org");
+  assert.equal(await run(PermissionFlagsBits.ManageGuild, null), "autre.example.org");
+  assert.equal(await run(PermissionFlagsBits.Administrator, "x"), "autre.example.org");
 });
