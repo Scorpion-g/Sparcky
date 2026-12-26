@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, Link } from "react-router-dom"
 import { clearJwt, getJwt } from "../lib/auth"
-import { useLanguage, LanguageSelector } from "../lib/i18n"
+import { LanguageSelector } from "../lib/i18n"
+import { useLanguage } from "../lib/languageContext"
 
 export default function Dashboard() {
   const navigate = useNavigate()

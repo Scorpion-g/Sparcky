@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { clearJwt, getJwt } from "../lib/auth"
-import { useLanguage, LanguageSelector } from "../lib/i18n"
+import { LanguageSelector } from "../lib/i18n"
+import { useLanguage } from "../lib/languageContext"
 import MinecraftTab from "../components/MinecraftTab"
 
 const API_BASE_URL = ""
@@ -300,12 +301,6 @@ export default function GuildPage() {
 
     if (!token) {
       logout()
-      return
-    }
-
-    if (!id) {
-      setError("Identifiant de serveur manquant")
-      setStatus("error")
       return
     }
 
@@ -6152,7 +6147,6 @@ export default function GuildPage() {
                     guildId={id}
                     token={token}
                     apiBaseUrl={API_BASE_URL}
-                    textChannels={textChannels}
                     roles={roles}
                   />
                 )}

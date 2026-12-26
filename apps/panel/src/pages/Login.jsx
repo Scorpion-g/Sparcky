@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from "react"
 import { Navigate, useLocation, Link } from "react-router-dom"
 import { clearTokenFromUrl, getJwt, getTokenFromUrl, setJwt } from "../lib/auth"
-import { useLanguage, LanguageSelector } from "../lib/i18n"
+import { LanguageSelector } from "../lib/i18n"
+import { useLanguage } from "../lib/languageContext"
 
 const API_BASE_URL = ""
 

@@ -1,6 +1,7 @@
 import React, { useState } from "react"
 import { Link } from "react-router-dom"
-import { useLanguage, LanguageSelector } from "../lib/i18n"
+import { LanguageSelector } from "../lib/i18n"
+import { useLanguage } from "../lib/languageContext"
 
 const BOT_INVITE_URL =
   "https://discord.com/oauth2/authorize?client_id=1285215781363617872&permissions=8&scope=bot%20applications.commands"
@@ -25,7 +26,7 @@ export default function Demo() {
     ticketEnabled: true,
   })
 
-  const [giveaways, setGiveaways] = useState([
+  const [giveaways, setGiveaways] = useState(() => [
     {
       id: "demo-1",
       prize: "Discord Nitro 1 Mois 🎉",
