@@ -62,7 +62,6 @@ const client = new Client({
     IntentsBitField.Flags.DirectMessageTyping,
   ],makeCache: Options.cacheWithLimits({
     MessageManager: 0,
-    GuildMemberManager: 50,
     UserManager: 50,
   }),
 });

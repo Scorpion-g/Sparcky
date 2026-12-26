@@ -2,6 +2,7 @@ const registerCommands = require('./01registerCommands.js');
 const logger = require('../../utils/logger');
 const { CURRENT_VERSION } = require('@sparcky/database');
 const { broadcastRelease } = require('../../utils/broadcastUtils');
+const { cacheGuildMembers } = require('../../utils/cacheMembers');
 const { ActivityType } = require('discord.js');
 
 module.exports = {
@@ -19,6 +20,9 @@ module.exports = {
     } catch (e) {
       logger.warn(`Impossible de définir la présence: ${e?.message}`);
     }
+
+    // Sans attendre : les commandes doivent être disponibles tout de suite
+    client.guilds.cache.forEach((guild) => cacheGuildMembers(guild));
 
     // Synchronisation automatique des commandes
     await registerCommands.execute(client);

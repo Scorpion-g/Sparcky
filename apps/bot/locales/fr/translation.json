@@ -5,6 +5,10 @@
     "DURATION": "Durée"
   },
   "ERRORS": {
+    "GRANT_ROLE_MANAGED": "❌ Ce rôle est géré par Discord ou une intégration et ne peut pas être distribué.",
+    "GRANT_ROLE_ABOVE_BOT": "❌ Ce rôle est au-dessus ou au niveau de mon rôle le plus élevé. Placez mon rôle plus haut dans les paramètres du serveur.",
+    "GRANT_ROLE_ABOVE_YOU": "❌ Vous ne pouvez pas faire distribuer un rôle supérieur ou égal au vôtre.",
+    "MINECRAFT_ADMIN_ONLY": "❌ Seul un administrateur peut configurer des commandes Minecraft.",
     "NO_PERMISSION": "❌ Tu n'as pas la permission !",
     "MEMBER_NOT_FOUND": "Le membre n'existe pas.",
     "COMMAND_FAILED": "❌ Une erreur est survenue lors de l'exécution de cette commande.",
@@ -211,6 +215,8 @@
       "DM": "Le serveur est actuellement en système antiraid, merci de votre compréhension.",
       "KICK_REASON": "Système anti-raid activé",
       "LOG": {
+        "WAVE_TITLE": "Vague d'arrivées détectée",
+        "WAVE": "{{count}} arrivées en moins de {{seconds}} s. Les nouveaux arrivants sont expulsés pendant au moins {{minutes}} min.",
         "TITLE": "Anti-Raid Alert",
         "DESCRIPTION": "Un nouveau membre a rejoint: {{tag}}"
       }
@@ -365,6 +371,9 @@
       "NOT_FOUND": "❌ Article inexistant.",
       "OUT_OF_STOCK": "❌ Article en rupture.",
       "INSUFFICIENT_FUNDS": "❌ Solde insuffisant.",
+      "ROLE_REQUIRED": "❌ Choisissez le rôle à vendre avec l'option `role`.",
+      "ROLE_UNAVAILABLE": "❌ Ce rôle ne peut pas être attribué pour le moment. Vous n'avez pas été débité.",
+      "ROLE_ALREADY_OWNED": "❌ Vous possédez déjà ce rôle.",
       "NO_PERMISSION_ADD": "❌ Vous n'avez pas la permission d'ajouter des articles.",
       "NO_PERMISSION_REMOVE": "❌ Vous n'avez pas la permission de supprimer des articles.",
       "MC_NOT_LINKED": "❌ Vous devez d'abord associer votre compte Minecraft avec /link-mc set pseudo:<votre_pseudo>.",
@@ -422,7 +431,6 @@
     },
     "ROLEREACT": {
       "NO_BOT_PERMISSION": "❌ Je n'ai pas la permission de gérer les rôles.",
-      "ROLE_TOO_HIGH": "❌ Je ne peux pas attribuer ce rôle car il est au-dessus de mon rôle le plus élevé.",
       "MESSAGE_FETCH_FAILED": "❌ Impossible de récupérer le message. Vérifie l'ID.",
       "EMOJI_NOT_FOUND": "❌ Emoji personnalisé introuvable dans ce serveur.",
       "BUTTON_LABEL": "Obtenir le rôle {{role}}",

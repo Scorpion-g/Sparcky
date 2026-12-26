@@ -9,6 +9,8 @@ const User = require("../../models/User");
 const { credit, debit, ensureUser } = require("../../utils/wallet");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const { executeRcon } = require("../../utils/rcon");
+const { getRoleGrantError } = require("../../utils/hierarchyCheck");
+const logger = require("../../utils/logger");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -128,6 +130,16 @@ module.exports = {
             .setDescriptionLocalizations({
               fr: "Commande RCON pour Minecraft (ex: give {player} diamond 5)",
               "en-US": "RCON command for Minecraft (ex: give {player} diamond 5)",
+            })
+            .setRequired(false),
+        )
+        .addRoleOption((opt) =>
+          opt
+            .setName("role")
+            .setDescription("Rôle attribué à l'achat (obligatoire pour le type Rôle)")
+            .setDescriptionLocalizations({
+              fr: "Rôle attribué à l'achat (obligatoire pour le type Rôle)",
+              "en-US": "Role granted on purchase (required for the Role type)",
             })
             .setRequired(false),
         )
@@ -383,29 +395,31 @@ module.exports = {
       }
 
       // --- Logique d'achat standard (rôles, objets, etc.) ---
+      const isRoleItem = shopItem.type === "role";
+      const role = isRoleItem && shopItem.roleId
+        ? await interaction.guild.roles.fetch(shopItem.roleId).catch(() => null)
+        : null;
+      if (isRoleItem && !role) {
+        return interaction.editReply({ content: await interaction.t("SHOP.ERRORS.ROLE_UNAVAILABLE") });
+      }
+      if (role && interaction.member.roles.cache.has(role.id)) {
+        return interaction.editReply({ content: await interaction.t("SHOP.ERRORS.ROLE_ALREADY_OWNED") });
+      }
+
       const reserveError = await reserve();
       if (reserveError) return interaction.editReply({ content: await interaction.t(reserveError) });
-      await recordItem();
 
-      if (shopItem.type === "role") {
-        let role = null;
-        if (shopItem.roleId) {
-          role = interaction.guild.roles.cache.get(shopItem.roleId);
-        }
-        if (!role) {
-          role = interaction.guild.roles.cache.find(
-            (r) => r.name.toLowerCase() === shopItem.name.toLowerCase(),
-          );
-        }
-        if (role) {
-          const member = await interaction.guild.members.fetch(userId).catch(() => null);
-          if (member) {
-            await member.roles.add(role).catch(err => {
-              console.error("Erreur attribution rôle boutique:", err?.message);
-            });
-          }
+      if (role) {
+        try {
+          await interaction.member.roles.add(role);
+        } catch (err) {
+          logger.warn(`[SHOP] Rôle ${role.id} non attribué à ${userId}, achat remboursé: ${err?.message}`);
+          await credit(userId, guildId, shopItem.price);
+          await releaseStock();
+          return interaction.editReply({ content: await interaction.t("SHOP.ERRORS.ROLE_UNAVAILABLE") });
         }
       }
+      await recordItem();
 
       return interaction.editReply({
         content: await interaction.t("SHOP.BUY.SUCCESS", {
@@ -427,6 +441,16 @@ module.exports = {
       const stock = interaction.options.getInteger("stock") ?? -1;
       const type = interaction.options.getString("type");
       const command = interaction.options.getString("command");
+      const role = interaction.options.getRole("role");
+
+      // L'article exécute une commande RCON : même exigence que /rcon
+      if (type === "minecraft" && !interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
+        return interaction.editReply({ content: await interaction.t("ERRORS.MINECRAFT_ADMIN_ONLY") });
+      }
+      if (type === "role") {
+        const roleError = role ? await getRoleGrantError(interaction, role) : "SHOP.ERRORS.ROLE_REQUIRED";
+        if (roleError) return interaction.editReply({ content: await interaction.t(roleError) });
+      }
 
       const newShopItem = new ShopItem({
         itemId: uuid(),
@@ -436,6 +460,7 @@ module.exports = {
         description,
         stock,
         type,
+        roleId: type === "role" ? role.id : null,
         minecraftCommand:
           type === "minecraft"
             ? (command?.trim() || "give {player} diamond 1")

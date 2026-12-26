@@ -234,10 +234,10 @@ module.exports = {
       await config.save();
 
       const embed = createSparkyEmbed({
-        title: enabled ? "🚨 Confinement Anti-Raid activé" : "🛡️ Anti-Raid désactivé",
+        title: enabled ? "🚨 Anti-Raid activé" : "🛡️ Anti-Raid désactivé",
         description: enabled
-          ? "⚠️ **Attention :** Le mode confinement est actif. Tout nouvel arrivant suspect sera immédiatement expulsé et consigné dans les logs."
-          : "Le mode confinement anti-raid a été levé. Les nouveaux membres peuvent rejoindre normalement.",
+          ? "La détection de vagues est active. Si trop de comptes arrivent en même temps, les nouveaux arrivants sont expulsés pendant quelques minutes et consignés dans les logs."
+          : "La détection de vagues d'arrivées est désactivée.",
         color: enabled ? COLORS.DANGER : COLORS.SUCCESS,
       });
       return interaction.reply({ embeds: [embed], ephemeral: true });

@@ -5,6 +5,7 @@ const {
 } = require("discord.js");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const logger = require("../../utils/logger");
+const { getRoleGrantError } = require("../../utils/hierarchyCheck");
 const { COLORS, createSparkyEmbed } = require("../../utils/theme");
 
 module.exports = {
@@ -376,6 +377,10 @@ module.exports = {
 
       if (subcommand === "autorole") {
         const role = interaction.options.getRole("role");
+        const grantError = role ? await getRoleGrantError(interaction, role) : null;
+        if (grantError) {
+          return interaction.reply({ content: await interaction.t(grantError), ephemeral: true });
+        }
         config.autoRole = role ? role.id : null;
         await config.save();
 
@@ -570,6 +575,11 @@ module.exports = {
             color: COLORS.PRIMARY,
           });
           return interaction.reply({ embeds: [embed], ephemeral: true });
+        }
+
+        // Une liaison fait exécuter des commandes RCON : même exigence que /rcon
+        if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+          return interaction.reply({ content: await interaction.t("ERRORS.MINECRAFT_ADMIN_ONLY"), ephemeral: true });
         }
 
         if (supprimer) {

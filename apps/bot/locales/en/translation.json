@@ -5,6 +5,10 @@
     "DURATION": "Duration"
   },
   "ERRORS": {
+    "GRANT_ROLE_MANAGED": "❌ This role is managed by Discord or an integration and can't be handed out.",
+    "GRANT_ROLE_ABOVE_BOT": "❌ This role is above or level with my highest role. Move my role higher in the server settings.",
+    "GRANT_ROLE_ABOVE_YOU": "❌ You can't hand out a role that is higher than or equal to yours.",
+    "MINECRAFT_ADMIN_ONLY": "❌ Only an administrator can configure Minecraft commands.",
     "NO_PERMISSION": "❌ You do not have permission!",
     "MEMBER_NOT_FOUND": "The member does not exist.",
     "COMMAND_FAILED": "❌ An error occurred while executing this command.",
@@ -211,6 +215,8 @@
       "DM": "The server is currently in anti-raid mode. Thanks for your understanding.",
       "KICK_REASON": "Anti-raid system enabled",
       "LOG": {
+        "WAVE_TITLE": "Join wave detected",
+        "WAVE": "{{count}} joins in under {{seconds}}s. New arrivals are kicked for at least {{minutes}} min.",
         "TITLE": "Anti-Raid Alert",
         "DESCRIPTION": "A new member joined: {{tag}}"
       }
@@ -365,6 +371,9 @@
       "NOT_FOUND": "❌ Item not found.",
       "OUT_OF_STOCK": "❌ Item out of stock.",
       "INSUFFICIENT_FUNDS": "❌ Insufficient funds.",
+      "ROLE_REQUIRED": "❌ Choose the role to sell with the `role` option.",
+      "ROLE_UNAVAILABLE": "❌ This role can't be granted right now. You have not been charged.",
+      "ROLE_ALREADY_OWNED": "❌ You already have this role.",
       "NO_PERMISSION_ADD": "❌ You don't have permission to add items.",
       "NO_PERMISSION_REMOVE": "❌ You don't have permission to remove items.",
       "MC_NOT_LINKED": "❌ You must first link your Minecraft username using /link-mc set pseudo:<username>.",
@@ -422,7 +431,6 @@
     },
     "ROLEREACT": {
       "NO_BOT_PERMISSION": "❌ I don't have permission to manage roles.",
-      "ROLE_TOO_HIGH": "❌ I can't assign this role because it's higher than my highest role.",
       "MESSAGE_FETCH_FAILED": "❌ I couldn't fetch the message. Please check the ID.",
       "EMOJI_NOT_FOUND": "❌ Custom emoji not found in this server.",
       "BUTTON_LABEL": "Get role {{role}}",

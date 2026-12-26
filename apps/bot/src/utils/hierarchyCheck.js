@@ -47,6 +47,25 @@ function checkRoleHierarchy(interaction, targetMember) {
   return { canAct: true };
 }
 
+/**
+ * Vérifie que l'exécuteur peut faire distribuer ce rôle par le bot : sans ce contrôle,
+ * un membre du staff obtiendrait via le bot un rôle supérieur au sien.
+ * @returns {Promise<string|null>} clé i18n de l'erreur, ou null si le rôle est autorisé
+ */
+async function getRoleGrantError(interaction, role) {
+  const { guild, member } = interaction;
+  if (role.managed || role.id === guild.id) return "ERRORS.GRANT_ROLE_MANAGED";
+
+  const botMember = guild.members.me ?? (await guild.members.fetchMe());
+  if (role.position >= botMember.roles.highest.position) return "ERRORS.GRANT_ROLE_ABOVE_BOT";
+
+  const isOwner = member.id === guild.ownerId;
+  if (!isOwner && role.position >= member.roles.highest.position) return "ERRORS.GRANT_ROLE_ABOVE_YOU";
+
+  return null;
+}
+
 module.exports = {
-  checkRoleHierarchy
+  checkRoleHierarchy,
+  getRoleGrantError
 };

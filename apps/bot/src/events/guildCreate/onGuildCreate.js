@@ -1,12 +1,15 @@
 const { WebhookClient, EmbedBuilder } = require("discord.js");
 const logger = require("../../utils/logger");
 const GuildConfiguration = require("../../models/GuildConfiguration");
+const { cacheGuildMembers } = require("../../utils/cacheMembers");
 
 module.exports = {
   name: "guildCreate",
   async execute(client, guild) {
     try {
       logger.info(`[GUILD_JOIN] Nouveau serveur rejoint : ${guild.name} (${guild.id}) avec ${guild.memberCount} membres`);
+
+      cacheGuildMembers(guild);
 
       // 1. Initialiser la configuration par défaut en BDD
       await GuildConfiguration.findOneAndUpdate(

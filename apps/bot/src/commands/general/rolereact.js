@@ -7,6 +7,7 @@ const {
   ButtonStyle,
 } = require("discord.js");
 const logger = require("../../utils/logger");
+const { getRoleGrantError } = require("../../utils/hierarchyCheck");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -67,10 +68,9 @@ module.exports = {
         await interaction.t("UTILES.ROLEREACT.NO_BOT_PERMISSION"),
       );
     }
-    if (role.position >= interaction.guild.members.me.roles.highest.position) {
-      return interaction.editReply(
-        await interaction.t("UTILES.ROLEREACT.ROLE_TOO_HIGH"),
-      );
+    const grantError = await getRoleGrantError(interaction, role);
+    if (grantError) {
+      return interaction.editReply(await interaction.t(grantError));
     }
 
     let targetMessage;

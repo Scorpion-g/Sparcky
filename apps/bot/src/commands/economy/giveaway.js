@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
 const Giveaway = require("../../models/Giveaway");
 const logger = require("../../utils/logger");
+const { getRoleGrantError } = require("../../utils/hierarchyCheck");
 const {
   buildGiveawayEmbed,
   buildGiveawayButton,
@@ -185,29 +186,10 @@ module.exports = {
 
       // 2. Vérification de la hiérarchie des rôles si récompense en rôle
       if (rewardType === "role" && role) {
-        const botMember = interaction.guild.members.me;
-        if (botMember && role.position >= botMember.roles.highest.position) {
-          return interaction.reply({
-            content: `❌ Je ne peux pas proposer le rôle <@&${role.id}> en récompense car sa position (${role.position}) est supérieure ou égale à mon rôle le plus élevé (\`${botMember.roles.highest.name}\` - position ${botMember.roles.highest.position}).\nVeuillez placer mon rôle au-dessus de ce rôle dans les paramètres Discord du serveur.`,
-            ephemeral: true,
-          });
+        const grantError = await getRoleGrantError(interaction, role);
+        if (grantError) {
+          return interaction.reply({ content: await interaction.t(grantError), ephemeral: true });
         }
-      }
-
-      // 3. Ajustement automatique des permissions du salon pour @everyone (clic bouton sans ouvrir le chat)
-      try {
-        const everyoneRole = interaction.guild.roles.everyone;
-        await channel.permissionOverwrites.edit(
-          everyoneRole,
-          {
-            ViewChannel: true,
-            ReadMessageHistory: true,
-            UseApplicationCommands: true,
-          },
-          { reason: "Autoriser tous les membres à cliquer sur les boutons de giveaway" }
-        );
-      } catch (permErr) {
-        logger.warn(`[GIVEAWAY] Impossible d'ajuster les permissions du salon ${channel.name}: ${permErr?.message}`);
       }
 
       // Formatage du lot si type spécifique
