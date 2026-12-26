@@ -234,14 +234,6 @@ const guildConfigSchema = new mongoose.Schema({
       ],
       default: []
     },
-    activeQuestion: {
-      question: { type: String, default: null },
-      answers: { type: [String], default: [] },
-      reward: { type: Number, default: 25 },
-      channelId: { type: String, default: null },
-      messageId: { type: String, default: null },
-      startedAt: { type: Number, default: null }
-    },
     lastQuestionDate: { type: String, default: null }
   },
   // Question en cours, hors de `trivia` que le panel réécrit à chaque enregistrement

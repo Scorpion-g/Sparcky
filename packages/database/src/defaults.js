@@ -105,7 +105,6 @@ function defaultGuildConfig() {
       enabled: true,
       mode: "both",
       customQuestions: [],
-      activeQuestion: null,
       lastQuestionDate: null
     },
 
