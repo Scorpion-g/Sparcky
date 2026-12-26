@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { useNavigate, Link } from "react-router-dom"
 import { clearJwt, getJwt } from "../lib/auth"
 import { LanguageSelector } from "../lib/i18n"
@@ -118,6 +118,9 @@ export default function Dashboard() {
     navigate("/login", { replace: true })
   }
 
+  // Appelable depuis un effet sans que celui-ci se relance à chaque rendu
+  const onSessionInvalid = useEffectEvent(() => logout())
+
   useEffect(() => {
     let cancelled = false
 
@@ -131,7 +134,7 @@ export default function Dashboard() {
         })
 
         if (res.status === 401) {
-          logout()
+          onSessionInvalid()
           return
         }
 
@@ -172,7 +175,7 @@ export default function Dashboard() {
     }
 
     if (!token) {
-      logout()
+      onSessionInvalid()
       return
     }
 
@@ -184,7 +187,7 @@ export default function Dashboard() {
 
   const user = data?.user
   const bot = data?.bot
-  const allGuilds = data?.guilds || []
+  const allGuilds = useMemo(() => data?.guilds || [], [data])
 
   // Filtrage selon onglet et recherche
   const filteredGuilds = useMemo(() => {
