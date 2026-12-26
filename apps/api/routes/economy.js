@@ -2,6 +2,7 @@ import express from "express"
 import { authenticate } from "../middlewares/auth.js"
 import { getDb } from "../lib/mongo.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
+import { isSnowflake } from "../lib/discordGuard.js"
 import { randomUUID } from "node:crypto"
 import axios from "axios"
 
@@ -104,7 +105,7 @@ router.post("/guilds/:guildId/economy/balance", authenticate, async (req, res) =
   const { guildId } = req.params
   const { userId, amount, action = "set" } = req.body || {}
 
-  if (!userId || typeof amount !== "number") {
+  if (!isSnowflake(userId) || typeof amount !== "number") {
     return res.status(400).json({ error: "userId et amount requis" })
   }
 
@@ -112,29 +113,32 @@ router.post("/guilds/:guildId/economy/balance", authenticate, async (req, res) =
     const db = await getDb()
     const usersCol = db.collection("users")
 
-    const user = await usersCol.findOne({ guildId, userId })
-    let newBalance = amount
+    const now = new Date()
+    const member = { guildId, userId }
 
-    if (user) {
-      if (action === "add") newBalance = Math.max(0, (user.balance || 0) + amount)
-      else if (action === "remove") newBalance = Math.max(0, (user.balance || 0) - amount)
-      else newBalance = Math.max(0, amount)
+    await usersCol.updateOne(
+      member,
+      { $setOnInsert: { balance: 0, items: [], createdAt: now } },
+      { upsert: true }
+    )
 
-      await usersCol.updateOne(
-        { guildId, userId },
-        { $set: { balance: newBalance, updatedAt: new Date() } }
-      )
+    if (action === "add" || action === "remove") {
+      // $inc : ne pas écraser un gain ou une dépense simultanés côté bot
+      const delta = action === "add" ? amount : -amount
+      const filter = delta < 0 ? { ...member, balance: { $gte: -delta } } : member
+      const { matchedCount } = await usersCol.updateOne(filter, { $inc: { balance: delta }, $set: { updatedAt: now } })
+      if (!matchedCount) {
+        // Retrait supérieur au solde : plancher à 0
+        await usersCol.updateOne(
+          { ...member, balance: { $not: { $gte: -delta } } },
+          { $set: { balance: 0, updatedAt: now } }
+        )
+      }
     } else {
-      newBalance = Math.max(0, amount)
-      await usersCol.insertOne({
-        guildId,
-        userId,
-        balance: newBalance,
-        items: [],
-        createdAt: new Date(),
-        updatedAt: new Date()
-      })
+      await usersCol.updateOne(member, { $set: { balance: Math.max(0, amount), updatedAt: now } })
     }
+
+    const newBalance = (await usersCol.findOne(member))?.balance ?? 0
 
     return res.json({ success: true, guildId, userId, balance: newBalance })
   } catch (err) {
@@ -166,6 +170,7 @@ router.get("/guilds/:guildId/shop", authenticate, async (req, res) => {
 
 // Ajouter un article à la boutique
 router.post("/guilds/:guildId/shop", authenticate, async (req, res) => {
+  const { guildId } = req.params
   const {
     name,
     description = "",
@@ -176,7 +181,7 @@ router.post("/guilds/:guildId/shop", authenticate, async (req, res) => {
     minecraftCommand = null,
   } = req.body || {}
 
-  if (!name || typeof price !== "number") {
+  if (typeof name !== "string" || !name.trim() || typeof price !== "number") {
     return res.status(400).json({ error: "Nom et prix obligatoires" })
   }
 

@@ -1,6 +1,7 @@
 const Lottery = require("../models/Lottery");
 const User = require("../models/User");
 const GuildConfiguration = require("../models/GuildConfiguration");
+const { credit, debit } = require("./wallet");
 const logger = require("./logger");
 const { EmbedBuilder } = require("discord.js");
 
@@ -40,15 +41,36 @@ async function getActiveLottery(guildId, defaultPrice = 50) {
   return lotto;
 }
 
+/** Ajoute des tickets et leur prix au jackpot, sauf si la loterie est déjà tirée. */
+async function addTickets(_id, userId, count, cost) {
+  const incrementExisting = () =>
+    Lottery.findOneAndUpdate(
+      { _id, isEnded: false, "tickets.userId": userId },
+      { $inc: { "tickets.$.count": count, jackpot: cost } },
+      { new: true },
+    );
+
+  return (
+    (await incrementExisting()) ||
+    (await Lottery.findOneAndUpdate(
+      { _id, isEnded: false, "tickets.userId": { $ne: userId } },
+      { $push: { tickets: { userId, count } }, $inc: { jackpot: cost } },
+      { new: true },
+    )) ||
+    // Premier achat simultané du même membre : sa ligne existe désormais
+    (await incrementExisting())
+  );
+}
+
 /**
  * Achète un ou plusieurs tickets de loterie
  */
 async function buyTickets(userId, guildId, count = 1) {
-  const lotto = await getActiveLottery(guildId);
-  const totalCost = count * lotto.ticketPrice;
+  const activeLotto = await getActiveLottery(guildId);
+  const totalCost = count * activeLotto.ticketPrice;
 
-  const user = await User.findOne({ userId, guildId });
-  if (!user || (user.balance || 0) < totalCost) {
+  if (!(await debit(userId, guildId, totalCost))) {
+    const user = await User.findOne({ userId, guildId });
     return {
       success: false,
       reason: "INSUFFICIENT_FUNDS",
@@ -57,20 +79,14 @@ async function buyTickets(userId, guildId, count = 1) {
     };
   }
 
-  // Déduit le coût du solde
-  user.balance -= totalCost;
-  await user.save();
-
-  // Ajoute au jackpot et enregistre les tickets
-  const existingIndex = lotto.tickets.findIndex((t) => t.userId === userId);
-  if (existingIndex !== -1) {
-    lotto.tickets[existingIndex].count += count;
-  } else {
-    lotto.tickets.push({ userId, count });
+  let lotto = null;
+  try {
+    lotto = await addTickets(activeLotto._id, userId, count, totalCost);
+  } finally {
+    // Tirage effectué entre-temps (ou erreur) : la mise est rendue
+    if (!lotto) await credit(userId, guildId, totalCost);
   }
-
-  lotto.jackpot += totalCost;
-  await lotto.save();
+  if (!lotto) return { success: false, reason: "LOTTERY_ENDED" };
 
   const userTotalTickets = lotto.tickets.find((t) => t.userId === userId)?.count || count;
   const totalTickets = lotto.tickets.reduce((acc, t) => acc + t.count, 0);
@@ -91,11 +107,11 @@ async function buyTickets(userId, guildId, count = 1) {
  */
 async function drawLottery(client, lottoDoc) {
   try {
-    const lotto = lottoDoc._id ? lottoDoc : await Lottery.findById(lottoDoc);
+    let lotto = lottoDoc._id ? lottoDoc : await Lottery.findById(lottoDoc);
     if (!lotto || lotto.isEnded) return null;
 
     const guild = client.guilds.cache.get(lotto.guildId);
-    const totalTickets = lotto.tickets.reduce((acc, t) => acc + t.count, 0);
+    let totalTickets = lotto.tickets.reduce((acc, t) => acc + t.count, 0);
 
     if (totalTickets === 0 || lotto.jackpot === 0) {
       // Aucun ticket vendu : on reporte le tirage de 3 jours
@@ -104,6 +120,16 @@ async function drawLottery(client, lottoDoc) {
       logger.info(`[LOTTERY] Aucun participant pour ${lotto.guildId}, tirage reporté.`);
       return { success: false, reason: "NO_PARTICIPANTS" };
     }
+
+    // Clôture d'abord, de façon atomique : un seul tirage peut verser le jackpot,
+    // et les tickets achetés jusqu'à cet instant sont bien pris en compte.
+    lotto = await Lottery.findOneAndUpdate(
+      { _id: lotto._id, isEnded: false },
+      { $set: { isEnded: true } },
+      { new: true },
+    );
+    if (!lotto) return null;
+    totalTickets = lotto.tickets.reduce((acc, t) => acc + t.count, 0);
 
     // Création de l'urne pondérée
     const pool = [];
@@ -118,14 +144,14 @@ async function drawLottery(client, lottoDoc) {
     const jackpotWon = lotto.jackpot;
 
     // Crédite le gagnant
-    await User.findOneAndUpdate(
-      { userId: winnerId, guildId: lotto.guildId },
-      { $inc: { balance: jackpotWon } },
-      { upsert: true }
-    );
+    try {
+      await credit(winnerId, lotto.guildId, jackpotWon);
+    } catch (err) {
+      await Lottery.updateOne({ _id: lotto._id }, { $set: { isEnded: false } });
+      throw err;
+    }
 
-    // Clôture la loterie
-    lotto.isEnded = true;
+    // Enregistre le résultat
     lotto.winnerId = winnerId;
     lotto.history.push({
       winnerId,

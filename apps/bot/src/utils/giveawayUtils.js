@@ -302,9 +302,14 @@ async function finishGiveaway(client, giveawayDoc) {
       winners.push(pool.splice(randomIndex, 1)[0]);
     }
 
+    // Une seule clôture (minuteur, commande ou panel) peut distribuer les gains
+    const { modifiedCount } = await Giveaway.updateOne(
+      { _id: doc._id, isEnded: { $ne: true } },
+      { $set: { winners, isEnded: true } },
+    );
     doc.winners = winners;
     doc.isEnded = true;
-    await doc.save();
+    if (!modifiedCount) return doc;
 
     // Distribution automatique des récompenses (Coins, XP, Rôles)
     const { manualRoleWinners } = (await distributeGiveawayRewards(client, doc, winners)) || { manualRoleWinners: [] };

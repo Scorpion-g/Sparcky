@@ -16,6 +16,7 @@ module.exports = [
         module: "readonly",
         Buffer: "readonly",
         global: "readonly",
+        fetch: "readonly",
         console: "readonly",      // <-- ADD THIS
         setTimeout: "readonly",   // <-- ADD THIS
         clearTimeout: "readonly", // <-- OPTIONAL

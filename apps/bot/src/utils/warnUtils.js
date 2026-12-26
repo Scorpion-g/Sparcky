@@ -12,23 +12,13 @@ async function addWarn(member, reason) {
   if (!member || !member.guild) return 0;
 
   const query = { userId: member.id, guildId: member.guild.id };
-  let warnDoc = await Warn.findOne(query);
-
   const safeReason = typeof reason === "string" && reason.trim() ? reason : "";
 
-  if (warnDoc) {
-    warnDoc.warn += 1;
-    if (safeReason) warnDoc.raison.push(safeReason);
-  } else {
-    warnDoc = new Warn({
-      userId: member.id,
-      guildId: member.guild.id,
-      warn: 1,
-      raison: safeReason ? [safeReason] : [],
-    });
-  }
-
-  await warnDoc.save();
+  const warnDoc = await Warn.findOneAndUpdate(
+    query,
+    { $inc: { warn: 1 }, ...(safeReason ? { $push: { raison: safeReason } } : {}) },
+    { upsert: true, new: true },
+  );
 
   // Auto-sanction centralisée
   await checkAndSanction(member, warnDoc.warn);

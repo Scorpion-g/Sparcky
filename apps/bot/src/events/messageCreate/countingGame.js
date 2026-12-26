@@ -31,7 +31,9 @@ module.exports = {
           const warn = await message.reply("⚠️ Ce salon est dédié au jeu du compteur ! Veuillez envoyer uniquement des nombres entiers.");
           setTimeout(() => warn.delete().catch(() => {}), 3500);
           setTimeout(() => message.delete().catch(() => {}), 3500);
-        } catch {}
+        } catch {
+          // Message déjà supprimé ou permissions manquantes
+        }
         return;
       }
 

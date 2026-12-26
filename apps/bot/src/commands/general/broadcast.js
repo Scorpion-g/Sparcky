@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
-const { CURRENT_VERSION, CHANGELOGS } = require("@sparcky/database");
+const { CURRENT_VERSION } = require("@sparcky/database");
 const { broadcastRelease } = require("../../utils/broadcastUtils");
 const logger = require("../../utils/logger");
 

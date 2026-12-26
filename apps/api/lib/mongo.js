@@ -28,3 +28,8 @@ export async function closeDb() {
   db = undefined
 }
 
+
+/** Injecte une fausse base dans les tests. */
+export function setDbForTests(fakeDb) {
+  db = fakeDb
+}

@@ -1,6 +1,8 @@
 import express from "express"
 import { authenticate } from "../middlewares/auth.js"
 import axios from "axios"
+import { checkAdmin, fetchUserGuilds } from "../lib/discordGuard.js"
+import { isBotOwner } from "../lib/owners.js"
 
 const router = express.Router()
 
@@ -81,20 +83,6 @@ async function getBotGuildIds() {
   }
 }
 
-const DISCORD_PERM_ADMINISTRATOR = 1n << 3n
-const DISCORD_PERM_MANAGE_GUILD = 1n << 5n
-
-function checkAdmin(guild) {
-  if (guild.owner) return true
-  try {
-    const perms = BigInt(guild?.permissions ?? "0")
-    return (perms & DISCORD_PERM_ADMINISTRATOR) === DISCORD_PERM_ADMINISTRATOR ||
-           (perms & DISCORD_PERM_MANAGE_GUILD) === DISCORD_PERM_MANAGE_GUILD
-  } catch {
-    return false
-  }
-}
-
 router.get("/me", authenticate, async (req, res) => {
   try {
     const user = req.user
@@ -108,25 +96,22 @@ router.get("/me", authenticate, async (req, res) => {
     }
 
     // Récupérer en parallèle les infos bot, les serveurs bot, et les serveurs utilisateur
-    const [botInfo, botGuildIds, guildsRes] = await Promise.all([
+    const [botInfo, botGuildIds, userGuilds] = await Promise.all([
       getBotInfo(),
       getBotGuildIds(),
-      axios.get("https://discord.com/api/users/@me/guilds", {
-        headers: { Authorization: `Bearer ${user.access_token}` }
-      })
+      fetchUserGuilds(user.access_token)
     ])
 
-    const BOT_OWNER_IDS = ["857574003162349588", "313768826477150218"]
-    if (process.env.OWNER_ID) BOT_OWNER_IDS.push(process.env.OWNER_ID)
-
     const enrichedUser = {
-      ...user,
-      isBotOwner: BOT_OWNER_IDS.includes(user.id),
+      id: user.id,
+      username: user.username,
+      avatar: user.avatar,
+      isBotOwner: isBotOwner(user.id),
       avatarUrl: discordUserAvatarUrl({ id: user.id, avatar: user.avatar }, { size: 128 })
     }
 
-    const enrichedGuilds = Array.isArray(guildsRes.data)
-      ? guildsRes.data.map(g => {
+    const enrichedGuilds = Array.isArray(userGuilds)
+      ? userGuilds.map(g => {
           const isAdmin = checkAdmin(g)
           const botInGuild = botGuildIds.has(g.id)
           const clientId = botInfo?.id || process.env.DISCORD_CLIENT_ID

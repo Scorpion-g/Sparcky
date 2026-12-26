@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-const path = require("path");
-const fs = require("fs");
-const { SlashCommandBuilder, ContextMenuCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
 const getLocalCommands = require("../src/utils/getLocalCommands");
 
 console.log("\n=======================================================");

@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
-const { startBlindTest, stopBlindTest, getThemes, isGameActive } = require("../../utils/blindTestManager");
+const { startBlindTest, stopBlindTest, getThemes } = require("../../utils/blindTestManager");
 
 module.exports = {
   data: new SlashCommandBuilder()

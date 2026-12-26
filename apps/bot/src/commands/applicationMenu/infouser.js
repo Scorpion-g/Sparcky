@@ -34,7 +34,7 @@ module.exports = {
         guildId: interaction.guild.id,
       });
 
-      const warns = await Warn.find({
+      const warnDoc = await Warn.findOne({
         userId: user.id,
         guildId: interaction.guild.id,
       });
@@ -74,7 +74,7 @@ module.exports = {
           },
           {
             name: await interaction.t("INFOUSER.FIELDS.WARNS"),
-            value: warns.length.toString(),
+            value: String(warnDoc?.warn ?? 0),
             inline: true,
           },
           {

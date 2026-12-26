@@ -3,7 +3,6 @@ const Level = require("../../models/Level");
 const User = require("../../models/User");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const logger = require("../../utils/logger");
-const { t } = require("../../utils/t");
 const { incrementQuestProgress } = require("../../utils/questUtils");
 const { executeRcon } = require("../../utils/rcon");
 

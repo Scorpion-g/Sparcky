@@ -1,10 +1,9 @@
 const { SlashCommandBuilder } = require("discord.js");
 const User = require("../../models/User");
 const GuildConfiguration = require("../../models/GuildConfiguration");
+const { claimTimedReward } = require("../../utils/wallet");
 const logger = require("../../utils/logger");
 const { incrementQuestProgress } = require("../../utils/questUtils");
-
-const dailyAmount = 500;
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -52,15 +51,6 @@ module.exports = {
           );
           return;
         }
-
-        user.lastDaily = new Date();
-      } else if (user) {
-        user.lastDaily = new Date();
-      } else {
-        user = new User({
-          ...query,
-          lastDaily: new Date(),
-        });
       }
 
       // Détection du statut VIP pour doubler la récompense quotidienne
@@ -72,8 +62,15 @@ module.exports = {
       );
       const effectiveAmount = isVip ? Math.round(dailyAmount * 2) : dailyAmount;
 
-      user.balance = (user.balance || 0) + effectiveAmount;
-      await user.save();
+      // Réclamable si la dernière récompense date d'avant aujourd'hui minuit
+      const endOfYesterday = new Date(new Date().setHours(0, 0, 0, 0) - 1);
+      user = await claimTimedReward(query.userId, query.guildId, "lastDaily", endOfYesterday, effectiveAmount);
+      if (!user) {
+        await interaction.editReply(
+          `⏳ Vous avez déjà récupéré votre récompense aujourd'hui ! Revenez demain.`
+        );
+        return;
+      }
 
       // Progression Quête Journalière ("daily")
       incrementQuestProgress(interaction.member.id, interaction.guild.id, "daily", 1).catch(() => {});

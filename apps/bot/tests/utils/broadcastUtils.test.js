@@ -1,6 +1,5 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { PermissionFlagsBits } = require("discord.js");
 const { findTargetChannel } = require("../../src/utils/broadcastUtils");
 
 test("findTargetChannel selects discussion channel and rejects unicode-styled reglement", () => {

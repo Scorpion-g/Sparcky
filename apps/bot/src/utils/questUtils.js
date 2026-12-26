@@ -108,16 +108,11 @@ async function incrementQuestProgress(userId, guildId, type, amount = 1) {
     const user = await User.findOne({ userId, guildId });
     if (!user) return;
 
-    if (!user.dailyQuests || user.dailyQuests.date !== today) {
-      user.dailyQuests = {
-        date: today,
-        quests: generateDailyQuests(),
-        claimed: false,
-      };
-    }
+    const isNewDay = !user.dailyQuests || user.dailyQuests.date !== today;
+    const quests = isNewDay ? generateDailyQuests() : user.dailyQuests.quests;
 
     let modified = false;
-    for (const q of user.dailyQuests.quests) {
+    for (const q of quests) {
       if (q.type === type && !q.completed) {
         q.progress = Math.min(q.target, (q.progress || 0) + amount);
         if (q.progress >= q.target) {
@@ -128,8 +123,13 @@ async function incrementQuestProgress(userId, guildId, type, amount = 1) {
     }
 
     if (modified) {
-      user.markModified("dailyQuests");
-      await user.save();
+      // Ne jamais réécrire `claimed` ici : cela rouvrirait une récompense déjà réclamée
+      await User.updateOne(
+        { userId, guildId, "dailyQuests.date": isNewDay ? { $ne: today } : today },
+        isNewDay
+          ? { $set: { dailyQuests: { date: today, quests, claimed: false } } }
+          : { $set: { "dailyQuests.quests": quests } },
+      );
     }
   } catch (err) {
     logger.warn(`[QUESTS] Erreur incrémentation quête (${type}): ${err.message}`);
@@ -170,10 +170,12 @@ async function claimQuestRewards(userId, guildId) {
   totalCoins = Math.round(totalCoins * bonusMultiplier);
   totalXp = Math.round(totalXp * bonusMultiplier);
 
-  user.balance = (user.balance || 0) + totalCoins;
-  user.dailyQuests.claimed = true;
-  user.markModified("dailyQuests");
-  await user.save();
+  const claimed = await User.findOneAndUpdate(
+    { userId, guildId, "dailyQuests.date": today, "dailyQuests.claimed": { $ne: true } },
+    { $inc: { balance: totalCoins }, $set: { "dailyQuests.claimed": true } },
+    { new: true },
+  );
+  if (!claimed) return { success: false, reason: "ALREADY_CLAIMED" };
 
   if (totalXp > 0) {
     await Level.findOneAndUpdate(
