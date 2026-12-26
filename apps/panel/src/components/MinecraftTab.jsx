@@ -6,7 +6,6 @@ export default function MinecraftTab({
   guildId,
   token,
   apiBaseUrl,
-  textChannels = [],
   roles = []
 }) {
   const mc = config?.minecraft || {

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom"
-import { LanguageSelector, useLanguage } from "../lib/i18n"
+import { LanguageSelector } from "../lib/i18n"
+import { useLanguage } from "../lib/languageContext"
 
 export default function Terms() {
   const { lang } = useLanguage()

@@ -244,6 +244,18 @@ const guildConfigSchema = new mongoose.Schema({
     },
     lastQuestionDate: { type: String, default: null }
   },
+  // Question en cours, hors de `trivia` que le panel réécrit à chaque enregistrement
+  activeTrivia: {
+    type: new mongoose.Schema({
+      question: String,
+      answers: [String],
+      reward: Number,
+      channelId: String,
+      messageId: String,
+      startedAt: Number,
+    }, { _id: false }),
+    default: undefined,
+  },
 
   // --- Intégration Minecraft (Optionnelle par serveur) ---
   minecraft: {

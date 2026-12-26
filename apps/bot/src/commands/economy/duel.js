@@ -9,6 +9,7 @@ const {
 const User = require("../../models/User");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const { incrementQuestProgress } = require("../../utils/questUtils");
+const { credit, debit } = require("../../utils/wallet");
 const logger = require("../../utils/logger");
 
 // Set en mémoire des duels en cours pour éviter les doubles défis simultanés
@@ -192,20 +193,15 @@ module.exports = {
 
       // Le duel a été accepté ! On revérifie et déduit les soldes
       try {
-        const freshChallenger = await User.findOne({ userId: challenger.id, guildId });
-        const freshOpponent = await User.findOne({ userId: opponent.id, guildId });
-
-        if (!freshChallenger || freshChallenger.balance < bet || !freshOpponent || freshOpponent.balance < bet) {
+        const challengerPaid = await debit(challenger.id, guildId, bet);
+        const opponentPaid = challengerPaid && (await debit(opponent.id, guildId, bet));
+        if (!opponentPaid) {
+          if (challengerPaid) await credit(challenger.id, guildId, bet);
           return interaction.editReply({
             content: "❌ L'un des deux joueurs n'a plus les fonds nécessaires pour honorer le duel !",
             components: [],
           });
         }
-
-        freshChallenger.balance -= bet;
-        freshOpponent.balance -= bet;
-        await freshChallenger.save();
-        await freshOpponent.save();
 
         // Résolution du mini-jeu
         let winner = null;
@@ -256,10 +252,7 @@ module.exports = {
         const payout = Math.floor(bet * 2 * 0.95);
 
         // Crédite le gagnant
-        await User.findOneAndUpdate(
-          { userId: winner.id, guildId },
-          { $inc: { balance: payout } }
-        );
+        await credit(winner.id, guildId, payout);
 
         // Progression Quête Journalière ("duel") pour les deux participants
         incrementQuestProgress(challenger.id, guildId, "duel", 1).catch(() => {});

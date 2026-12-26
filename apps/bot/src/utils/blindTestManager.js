@@ -598,7 +598,7 @@ async function playNextRound(game) {
     }
   });
 
-  collector.on("end", async (_collected, reason) => {
+  collector.on("end", async () => {
     if (game.isEnded) return;
     await endRound(game);
   });
@@ -661,7 +661,9 @@ async function finishGame(game) {
   if (game.connection) {
     try {
       game.connection.destroy();
-    } catch {}
+    } catch {
+      // Connexion vocale déjà fermée
+    }
   }
 
   activeGames.delete(game.guildId);
@@ -673,7 +675,9 @@ async function finishGame(game) {
   try {
     const config = await GuildConfiguration.findOne({ guildId: game.guildId });
     economyEnabled = config?.economyEnabled !== false;
-  } catch {}
+  } catch {
+    // Configuration illisible : garder la valeur par défaut
+  }
 
   let podiumText = "";
   if (sortedScores.length === 0) {
@@ -749,7 +753,9 @@ function stopBlindTest(guildId) {
   if (game.connection) {
     try {
       game.connection.destroy();
-    } catch {}
+    } catch {
+      // Connexion vocale déjà fermée
+    }
   }
 
   activeGames.delete(guildId);

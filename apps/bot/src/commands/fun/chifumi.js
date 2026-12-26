@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
 const logger = require("../../utils/logger");
 const User = require("../../models/User");
+const { credit, debit } = require("../../utils/wallet");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 
 module.exports = {
@@ -64,6 +65,21 @@ module.exports = {
     const opponent = interaction.options.getMentionable("opponent");
     const betAmount = interaction.options.getInteger("mise") || 0;
 
+    // Adversaire invalide : refusé avant tout débit
+    if (opponent && opponent.id === interaction.user.id) {
+      return interaction.reply({
+        content: await interaction.t("FUN.CHIFUMI.ERRORS.SELF_OPPONENT"),
+        ephemeral: true,
+      });
+    }
+
+    if (opponent && opponent.user?.bot && opponent.id !== interaction.client.user.id) {
+      return interaction.reply({
+        content: await interaction.t("FUN.CHIFUMI.ERRORS.OTHER_BOT_OPPONENT"),
+        ephemeral: true,
+      });
+    }
+
     // Gestion de la mise
     if (betAmount > 0) {
       const guildConfig = await GuildConfiguration.findOne({ guildId }).lean();
@@ -82,7 +98,7 @@ module.exports = {
         });
       }
 
-      let userData = await User.findOne({
+      const userData = await User.findOne({
         guildId,
         userId: interaction.user.id,
       });
@@ -104,46 +120,30 @@ module.exports = {
         }
       }
 
-      userData.balance -= betAmount;
-      await userData.save();
+      if (!(await debit(interaction.user.id, guildId, betAmount))) {
+        return interaction.reply({
+          content: await interaction.t("FUN.CHIFUMI.ERRORS.INSUFFICIENT_FUNDS"),
+          ephemeral: true,
+        });
+      }
     }
 
-    // Jeu contre un autre utilisateur
-    if (opponent && opponent.id === interaction.user.id) {
-      const userData = await User.findOne({ guildId, userId: interaction.user.id });
-      if (betAmount > 0 && userData) {
-        userData.balance += betAmount;
-        await userData.save();
-      }
-      return interaction.reply({
-        content: await interaction.t("FUN.CHIFUMI.ERRORS.SELF_OPPONENT"),
-        ephemeral: true,
-      });
-    }
-
-    if (opponent && opponent.user?.bot && opponent.id !== interaction.client.user.id) {
-      const userData = await User.findOne({ guildId, userId: interaction.user.id });
-      if (betAmount > 0 && userData) {
-        userData.balance += betAmount;
-        await userData.save();
-      }
-      return interaction.reply({
-        content: await interaction.t("FUN.CHIFUMI.ERRORS.OTHER_BOT_OPPONENT"),
-        ephemeral: true,
-      });
-    }
+    // Seule la mise de l'auteur est prélevée ici ; celle de l'adversaire l'est quand il joue.
+    const refundUser = () => (betAmount > 0 ? credit(interaction.user.id, guildId, betAmount) : null);
 
     if (opponent && opponent.id !== interaction.client.user.id) {
       const filter = (m) => m.author.id === opponent.id;
-
-      await interaction.reply({
-        content: await interaction.t("FUN.CHIFUMI.PVP.ASK", {
-          opponent: `${opponent}`,
-          betAmount,
-        }),
-      });
+      // Mises prélevées et pas encore réglées, à rendre si la partie n'aboutit pas
+      let staked = betAmount > 0 ? [interaction.user.id] : [];
 
       try {
+        await interaction.reply({
+          content: await interaction.t("FUN.CHIFUMI.PVP.ASK", {
+            opponent: `${opponent}`,
+            betAmount,
+          }),
+        });
+
         const collected = await interaction.channel.awaitMessages({
           filter,
           max: 1,
@@ -153,9 +153,22 @@ module.exports = {
 
         const opponentChoice = collected.first().content.toLowerCase();
         if (!choices.includes(opponentChoice)) {
+          staked = [];
+          await refundUser();
           return interaction.followUp({
             content: await interaction.t("FUN.CHIFUMI.PVP.INVALID_CHOICE"),
           });
+        }
+
+        if (betAmount > 0) {
+          if (!(await debit(opponent.id, guildId, betAmount))) {
+            staked = [];
+            await refundUser();
+            return interaction.followUp({
+              content: `❌ <@${opponent.id}> n'a plus les fonds nécessaires pour honorer ce pari. La mise a été remboursée.`,
+            });
+          }
+          staked.push(opponent.id);
         }
 
         let result;
@@ -163,17 +176,9 @@ module.exports = {
         if (userChoice === opponentChoice) {
           result = await interaction.t("FUN.CHIFUMI.RESULTS.DRAW");
 
-          const userData = await User.findOne({ guildId, userId: interaction.user.id });
-          if (betAmount > 0 && userData) {
-            userData.balance += betAmount;
-            await userData.save();
-          }
-
-          const opponentData = await User.findOne({ guildId, userId: opponent.id });
-          if (betAmount > 0 && opponentData) {
-            opponentData.balance += betAmount;
-            await opponentData.save();
-          }
+          const toRefund = staked;
+          staked = [];
+          for (const playerId of toRefund) await credit(playerId, guildId, betAmount);
 
           const embed = new EmbedBuilder().setDescription(
             await interaction.t("FUN.CHIFUMI.PVP.DRAW_REFUND", {
@@ -192,17 +197,8 @@ module.exports = {
             user: interaction.user.username,
           });
 
-          const userData = await User.findOne({ guildId, userId: interaction.user.id });
-          if (betAmount > 0 && userData) {
-            userData.balance += betAmount * 2;
-            await userData.save();
-          }
-
-          const opponentData = await User.findOne({ guildId, userId: opponent.id });
-          if (betAmount > 0 && opponentData) {
-            opponentData.balance -= betAmount;
-            await opponentData.save();
-          }
+          staked = [];
+          if (betAmount > 0) await credit(interaction.user.id, guildId, betAmount * 2);
 
           const embed = new EmbedBuilder().setDescription(
             await interaction.t("FUN.CHIFUMI.PVP.WIN_REWARD", {
@@ -217,17 +213,8 @@ module.exports = {
             user: opponent.user.username,
           });
 
-          let opponentData = await User.findOne({ guildId, userId: opponent.id });
-          if (betAmount > 0 && opponentData) {
-            opponentData.balance += betAmount * 2;
-            await opponentData.save();
-          }
-
-          const userData = await User.findOne({ guildId, userId: interaction.user.id });
-          if (betAmount > 0 && userData) {
-            userData.balance -= betAmount;
-            await userData.save();
-          }
+          staked = [];
+          if (betAmount > 0) await credit(opponent.id, guildId, betAmount * 2);
 
           const embed = new EmbedBuilder().setDescription(
             await interaction.t("FUN.CHIFUMI.PVP.WIN_REWARD", {
@@ -268,6 +255,7 @@ module.exports = {
         return interaction.followUp({ embeds: [embed] });
       } catch (e) {
         logger.error(e);
+        for (const playerId of staked) await credit(playerId, guildId, betAmount);
         return interaction.followUp({
           content: await interaction.t("FUN.CHIFUMI.PVP.TIMEOUT"),
         });
@@ -276,27 +264,17 @@ module.exports = {
 
     // Jeu contre le bot
     let result;
-    let userData = null;
-    if (betAmount > 0) {
-      userData = await User.findOne({ guildId, userId: interaction.user.id });
-    }
 
     if (userChoice === botChoice) {
       result = await interaction.t("FUN.CHIFUMI.RESULTS.DRAW");
-      if (betAmount > 0 && userData) {
-        userData.balance += betAmount; // Remboursement de la mise
-        await userData.save();
-      }
+      await refundUser();
     } else if (
       (userChoice === "pierre" && botChoice === "ciseaux") ||
       (userChoice === "feuille" && botChoice === "pierre") ||
       (userChoice === "ciseaux" && botChoice === "feuille")
     ) {
       result = await interaction.t("FUN.CHIFUMI.RESULTS.YOU_WIN");
-      if (betAmount > 0 && userData) {
-        userData.balance += betAmount * 2; // Gain mise x2
-        await userData.save();
-      }
+      if (betAmount > 0) await credit(interaction.user.id, guildId, betAmount * 2); // Gain mise x2
     } else {
       result = await interaction.t("FUN.CHIFUMI.RESULTS.BOT_WINS");
     }

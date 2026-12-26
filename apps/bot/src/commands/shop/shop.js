@@ -6,6 +6,7 @@ const {
 const { v4: uuid } = require("uuid");
 const ShopItem = require("../../models/Shop");
 const User = require("../../models/User");
+const { credit, debit, ensureUser } = require("../../utils/wallet");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const { executeRcon } = require("../../utils/rcon");
 
@@ -256,13 +257,37 @@ module.exports = {
           content: await interaction.t("SHOP.ERRORS.OUT_OF_STOCK"),
         });
 
+      await ensureUser(userId, guildId);
       let user = await User.findOne({ guildId, userId });
-      if (!user) user = new User({ guildId, userId, balance: 0, items: [] });
 
       if (user.balance < shopItem.price)
         return interaction.editReply({
           content: await interaction.t("SHOP.ERRORS.INSUFFICIENT_FUNDS"),
         });
+
+      // Réserve le stock puis débite, avant toute livraison : des achats simultanés
+      // ne peuvent ni dépasser le stock ni dépenser deux fois le même argent.
+      const hasLimitedStock = shopItem.stock > 0;
+      const releaseStock = async () => {
+        if (hasLimitedStock) await ShopItem.updateOne({ _id: shopItem._id }, { $inc: { stock: 1 } });
+      };
+      const reserve = async () => {
+        if (hasLimitedStock) {
+          const { modifiedCount } = await ShopItem.updateOne(
+            { _id: shopItem._id, stock: { $gt: 0 } },
+            { $inc: { stock: -1 } },
+          );
+          if (!modifiedCount) return "SHOP.ERRORS.OUT_OF_STOCK";
+        }
+        const paid = await debit(userId, guildId, shopItem.price);
+        if (!paid) {
+          await releaseStock();
+          return "SHOP.ERRORS.INSUFFICIENT_FUNDS";
+        }
+        user = paid;
+        return null;
+      };
+      const recordItem = () => User.updateOne({ guildId, userId }, { $push: { items: shopItem.name } });
 
       // --- Logique d'achat Minecraft (RCON) ---
       if (shopItem.type === "minecraft") {
@@ -293,6 +318,9 @@ module.exports = {
         const templateCmd = shopItem.minecraftCommand || "give {player} diamond 1";
         const finalCmd = templateCmd.replace(/\{player\}/gi, user.minecraftUsername);
 
+        const reserveError = await reserve();
+        if (reserveError) return interaction.editReply({ content: await interaction.t(reserveError) });
+
         let rconResponse = "";
         try {
           rconResponse = await executeRcon({
@@ -313,18 +341,14 @@ module.exports = {
             throw new Error(rconResponse);
           }
         } catch (rconErr) {
+          await credit(userId, guildId, shopItem.price);
+          await releaseStock();
           return interaction.editReply({
             content: `❌ **Échec de l'envoi sur Minecraft !**\nLe serveur a répondu : \`${rconErr.message}\`.\n\n*Note : Assurez-vous d'être connecté en jeu si la commande cible votre joueur.* **Aucun crédit n'a été débité.**`,
           });
         }
 
-        // Transaction : déduction des crédits et enregistrement
-        user.balance -= shopItem.price;
-        user.items.push(shopItem.name);
-        if (shopItem.stock > 0) shopItem.stock -= 1;
-
-        await user.save();
-        await shopItem.save();
+        await recordItem();
 
         // Notification discrète en jeu
         try {
@@ -359,12 +383,9 @@ module.exports = {
       }
 
       // --- Logique d'achat standard (rôles, objets, etc.) ---
-      user.balance -= shopItem.price;
-      user.items.push(shopItem.name);
-      if (shopItem.stock > 0) shopItem.stock -= 1;
-
-      await user.save();
-      await shopItem.save();
+      const reserveError = await reserve();
+      if (reserveError) return interaction.editReply({ content: await interaction.t(reserveError) });
+      await recordItem();
 
       if (shopItem.type === "role") {
         let role = null;

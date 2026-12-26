@@ -1,4 +1,4 @@
-const { EmbedBuilder, PermissionFlagsBits, ChannelType } = require("discord.js");
+const { EmbedBuilder, PermissionFlagsBits } = require("discord.js");
 const { CURRENT_VERSION, getChangelog } = require("@sparcky/database");
 const GuildConfiguration = require("../models/GuildConfiguration");
 const logger = require("./logger");

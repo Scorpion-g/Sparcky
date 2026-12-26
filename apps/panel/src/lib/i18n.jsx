@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState } from "react"
+import React, { useState } from "react"
+import { LanguageContext, useLanguage } from "./languageContext"
 
 const translations = {
   fr: {
@@ -1352,12 +1353,6 @@ const translations = {
   }
 }
 
-const LanguageContext = createContext({
-  lang: "fr",
-  setLang: () => {},
-  t: (key, fallback, vars) => fallback || key
-})
-
 export function LanguageProvider({ children }) {
   const [lang, setLangState] = useState(() => {
     return localStorage.getItem("sparcky_panel_lang") || "fr"
@@ -1386,10 +1381,6 @@ export function LanguageProvider({ children }) {
       {children}
     </LanguageContext.Provider>
   )
-}
-
-export function useLanguage() {
-  return useContext(LanguageContext)
 }
 
 export function LanguageSelector({ className = "" }) {

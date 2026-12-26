@@ -1,6 +1,7 @@
 import express from "express"
 import { authenticate } from "../middlewares/auth.js"
 import { getDb } from "../lib/mongo.js"
+import { isBotOwner } from "../lib/owners.js"
 import {
   assertCollectionAllowed,
   clampLimit,
@@ -19,9 +20,15 @@ const router = express.Router()
 
 // Admin DB DEV: endpoints génériques pour configurer plusieurs collections.
 // Sécurité:
-// - nécessite JWT
+// - nécessite JWT et réservé aux propriétaires du bot
 // - autorisé seulement en dev/test (ou si ENABLE_DEV_DB_ADMIN=true)
 // - allowlist via DEV_DB_ALLOWED_COLLECTIONS (CSV)
+router.use("/dev-db", authenticate, (req, res, next) => {
+  if (!isBotOwner(req.user?.id)) {
+    return res.status(403).json({ error: "Accès refusé : réservé aux propriétaires du bot." })
+  }
+  next()
+})
 
 router.get("/dev-db/collections", authenticate, async (_req, res) => {
   try {

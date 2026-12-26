@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
-const User = require("../../models/User");
+const { credit, debit } = require("../../utils/wallet");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const logger = require("../../utils/logger");
 
@@ -71,42 +71,19 @@ module.exports = {
     await interaction.deferReply({ ephemeral: true });
 
     try {
-      let payer = await User.findOne({
-        userId: interaction.user.id,
-        guildId: interaction.guild.id,
-      });
-      if (!payer) {
-        payer = new User({
-          userId: interaction.user.id,
-          guildId: interaction.guild.id,
-          balance: 0,
-        });
-      }
-
-      if (payer.balance < amount) {
+      if (!(await debit(interaction.user.id, interaction.guild.id, amount))) {
         return interaction.editReply({
           content: await interaction.t("ECONOMY.PAY.INSUFFICIENT"),
           ephemeral: true,
         });
       }
 
-      let payee = await User.findOne({
-        userId: targetUser.id,
-        guildId: interaction.guild.id,
-      });
-      if (!payee) {
-        payee = new User({
-          userId: targetUser.id,
-          guildId: interaction.guild.id,
-          balance: 0,
-        });
+      try {
+        await credit(targetUser.id, interaction.guild.id, amount);
+      } catch (err) {
+        await credit(interaction.user.id, interaction.guild.id, amount);
+        throw err;
       }
-
-      payer.balance -= amount;
-      payee.balance += amount;
-
-      await payer.save();
-      await payee.save();
 
       const embed = new EmbedBuilder()
         .setTitle(await interaction.t("ECONOMY.PAY.EMBED.TITLE"))

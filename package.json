@@ -16,7 +16,7 @@
     "bot:check": "node apps/bot/scripts/verify-commands.js",
     "build": "npm run build --workspace @sparcky/panel",
     "lint": "npm run lint --workspace @sparcky/bot && npm run lint --workspace @sparcky/panel",
-    "test": "npm run test --workspace @sparcky/bot"
+    "test": "npm run test --workspace @sparcky/bot && npm run test --workspace @sparcky/api"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

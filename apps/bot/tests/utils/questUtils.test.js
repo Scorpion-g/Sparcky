@@ -38,6 +38,7 @@ test("getUserQuests generates 3 quests if none exist for today", async () => {
 
 test("incrementQuestProgress updates quest and marks completed", async () => {
   const origFindOne = User.findOne;
+  const origUpdateOne = User.updateOne;
   const today = getTodayString();
 
   const fakeUser = {
@@ -51,23 +52,27 @@ test("incrementQuestProgress updates quest and marks completed", async () => {
       ],
       claimed: false,
     },
-    markModified: () => {},
-    save: async function () { return this; }
   };
 
   User.findOne = async () => fakeUser;
+  let written = null;
+  User.updateOne = async (_filter, update) => { written = update.$set; };
 
   try {
     await incrementQuestProgress("u123", "g456", "messages", 2);
-    assert.equal(fakeUser.dailyQuests.quests[0].progress, 5);
-    assert.equal(fakeUser.dailyQuests.quests[0].completed, true);
+    // Seules les quêtes sont écrites, jamais `claimed`
+    assert.deepEqual(Object.keys(written), ["dailyQuests.quests"]);
+    assert.equal(written["dailyQuests.quests"][0].progress, 5);
+    assert.equal(written["dailyQuests.quests"][0].completed, true);
   } finally {
     User.findOne = origFindOne;
+    User.updateOne = origUpdateOne;
   }
 });
 
 test("claimQuestRewards credits coins, XP and prevents double claim", async () => {
   const origUserFindOne = User.findOne;
+  const origUserFindOneAndUpdate = User.findOneAndUpdate;
   const origLevelFindOneAndUpdate = Level.findOneAndUpdate;
   const today = getTodayString();
 
@@ -90,11 +95,14 @@ test("claimQuestRewards credits coins, XP and prevents double claim", async () =
       ],
       claimed: false,
     },
-    markModified: () => {},
-    save: async function () { return this; }
   };
 
   User.findOne = async () => fakeUser;
+  User.findOneAndUpdate = async (_filter, update) => {
+    fakeUser.balance += update.$inc.balance;
+    fakeUser.dailyQuests.claimed = update.$set["dailyQuests.claimed"];
+    return fakeUser;
+  };
 
   try {
     // All 3 completed: 300 coins * 1.5 = 450, 150 xp * 1.5 = 225
@@ -103,6 +111,7 @@ test("claimQuestRewards credits coins, XP and prevents double claim", async () =
     assert.equal(res.allCompleted, true);
     assert.equal(res.totalCoins, 450);
     assert.equal(res.totalXp, 225);
+    assert.equal(levelXpGained, 225);
     assert.equal(fakeUser.balance, 550);
     assert.equal(fakeUser.dailyQuests.claimed, true);
 
@@ -112,6 +121,7 @@ test("claimQuestRewards credits coins, XP and prevents double claim", async () =
     assert.equal(res2.reason, "ALREADY_CLAIMED");
   } finally {
     User.findOne = origUserFindOne;
+    User.findOneAndUpdate = origUserFindOneAndUpdate;
     Level.findOneAndUpdate = origLevelFindOneAndUpdate;
   }
 });

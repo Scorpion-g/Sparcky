@@ -39,10 +39,11 @@ export async function setGuildConfig(guildId, patch) {
   // Normalisation légère
   if (!Array.isArray(next.badWords)) next.badWords = []
 
+  // activeTrivia est géré par le bot : le réécrire ici rouvrirait une question déjà gagnée.
   // Important: ne pas réécrire des champs réservés/metadata
   // (sinon conflit si `createdAt` est déjà dans le doc et qu'on utilise $setOnInsert)
   // eslint-disable-next-line no-unused-vars
-  const { _id, createdAt, updatedAt, ...cleanDoc } = next
+  const { _id, createdAt, updatedAt, activeTrivia, ...cleanDoc } = next
 
   await db.collection(COLLECTION).updateOne(
     { guildId },

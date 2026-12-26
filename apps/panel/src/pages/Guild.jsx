@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { clearJwt, getJwt } from "../lib/auth"
-import { useLanguage, LanguageSelector } from "../lib/i18n"
+import { LanguageSelector } from "../lib/i18n"
+import { useLanguage } from "../lib/languageContext"
 import MinecraftTab from "../components/MinecraftTab"
 
 const API_BASE_URL = ""
@@ -246,6 +247,9 @@ export default function GuildPage() {
     navigate("/login", { replace: true })
   }
 
+  // Appelable depuis un effet sans que celui-ci se relance à chaque rendu
+  const onSessionInvalid = useEffectEvent(() => logout())
+
   useEffect(() => {
     let cancelled = false
 
@@ -259,7 +263,7 @@ export default function GuildPage() {
         })
 
         if (res.status === 401) {
-          logout()
+          onSessionInvalid()
           return
         }
 
@@ -299,13 +303,7 @@ export default function GuildPage() {
     }
 
     if (!token) {
-      logout()
-      return
-    }
-
-    if (!id) {
-      setError("Identifiant de serveur manquant")
-      setStatus("error")
+      onSessionInvalid()
       return
     }
 
@@ -316,23 +314,23 @@ export default function GuildPage() {
   }, [id, token])
 
   // Chargements spécifiques selon l'onglet
-  useEffect(() => {
-    if (activeTab === "economy" && id && token) {
+  const onTabOpened = useEffectEvent((tab) => {
+    if (tab === "economy") {
       fetchShop()
       fetchEconomyLeaderboard()
-    } else if (activeTab === "leveling" && id && token) {
+    } else if (tab === "leveling") {
       fetchLevels()
-    } else if (activeTab === "warns" && id && token) {
+    } else if (tab === "warns") {
       fetchWarns()
-    } else if (activeTab === "tickets" && id && token) {
+    } else if (tab === "tickets") {
       fetchTickets()
-    } else if (activeTab === "giveaways" && id && token) {
+    } else if (tab === "giveaways") {
       fetchGiveaways()
-    } else if (activeTab === "stats" && id && token) {
+    } else if (tab === "stats") {
       fetchStats()
-    } else if (activeTab === "audit" && id && token) {
+    } else if (tab === "audit") {
       fetchAuditLogs()
-    } else if (activeTab === "trivia" && id && token && defaultTriviaList.length === 0) {
+    } else if (tab === "trivia" && defaultTriviaList.length === 0) {
       fetch(`${API_BASE_URL}/api/guilds/${id}/trivia/default-questions`, {
         headers: { Authorization: `Bearer ${token}` }
       })
@@ -342,13 +340,19 @@ export default function GuildPage() {
         })
         .catch(() => {})
     }
+  })
+
+  useEffect(() => {
+    if (id && token) onTabOpened(activeTab)
   }, [activeTab, id, token])
 
   // Actualisation automatique des logs d'audit (toutes les 15s)
+  const onAuditRefresh = useEffectEvent(() => fetchAuditLogs())
+
   useEffect(() => {
     if (activeTab !== "audit" || !auditAutoRefresh || !id || !token) return
     const timer = setInterval(() => {
-      fetchAuditLogs()
+      onAuditRefresh()
     }, 15000)
     return () => clearInterval(timer)
   }, [activeTab, auditAutoRefresh, id, token])
@@ -6152,7 +6156,6 @@ export default function GuildPage() {
                     guildId={id}
                     token={token}
                     apiBaseUrl={API_BASE_URL}
-                    textChannels={textChannels}
                     roles={roles}
                   />
                 )}

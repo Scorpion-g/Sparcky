@@ -5,6 +5,7 @@ import { getGuildConfig, setGuildConfig } from "../lib/guildConfigRepo.js"
 import { getDb } from "../lib/mongo.js"
 import { encrypt } from "@sparcky/database"
 import { executeRcon } from "../lib/rcon.js"
+import { resolveMinecraftTarget, resolvePublicHost } from "../lib/networkGuard.js"
 
 const router = express.Router()
 
@@ -418,15 +419,19 @@ function cleanHostAndPort(rawHost, rawPort = 25565) {
   return { host: cleaned, port }
 }
 
-router.post("/guilds/:guildId/minecraft/test", async (req, res) => {
+router.post("/guilds/:guildId/minecraft/test", authenticate, async (req, res) => {
+  let isBedrock = false
+  let targetPort = null
   try {
     const { ip, port, bedrock } = req.body || {}
     const config = await getGuildConfig(req.params.guildId)
     const rawIp = (ip || config?.minecraft?.ip || "").trim()
     const rawPort = port || config?.minecraft?.port || 25565
-    const isBedrock = typeof bedrock === "boolean" ? bedrock : Boolean(config?.minecraft?.bedrock)
+    isBedrock = typeof bedrock === "boolean" ? bedrock : Boolean(config?.minecraft?.bedrock)
 
-    const { host: targetIp, port: targetPort } = cleanHostAndPort(rawIp, rawPort)
+    const target = cleanHostAndPort(rawIp, rawPort)
+    const targetIp = target.host
+    targetPort = target.port
 
     console.log(`[minecraft/test] Ping test pour ${req.params.guildId} -> ${targetIp}:${targetPort} (Bedrock: ${isBedrock})`)
 
@@ -436,7 +441,10 @@ router.post("/guilds/:guildId/minecraft/test", async (req, res) => {
 
     const util = await import("minecraft-server-util")
     const statusFn = isBedrock ? util.statusBedrock : util.status
-    const result = await statusFn(targetIp, targetPort, { timeout: 5000, enableSRV: true })
+    // SRV résolu ici pour contrôler aussi la cible vers laquelle il redirige
+    const resolved = isBedrock ? { host: targetIp, port: targetPort } : await resolveMinecraftTarget(targetIp, targetPort)
+    await resolvePublicHost(resolved.host)
+    const result = await statusFn(resolved.host, resolved.port, { timeout: 5000, enableSRV: false })
 
     return res.json({
       online: true,
@@ -473,8 +481,17 @@ router.post("/guilds/:guildId/minecraft/test-rcon", authenticate, async (req, re
     const rawPort = rconPort || config?.minecraft?.rconPort || 25575
     const { host: targetIp, port: targetPort } = cleanHostAndPort(rawIp, rawPort)
 
-    let targetPassword = rconPassword
-    if (!targetPassword || targetPassword === "••••••••") {
+    // Chiffré d'emblée : executeRcon déchiffrerait sinon une valeur chiffrée fournie par l'appelant
+    let targetPassword = encrypt(String(rconPassword || ""))
+    if (!rconPassword || rconPassword === "••••••••") {
+      // Le mot de passe enregistré ne part que vers le serveur enregistré
+      const saved = cleanHostAndPort(config?.minecraft?.ip, config?.minecraft?.rconPort || 25575)
+      if (saved.host.toLowerCase() !== targetIp.toLowerCase() || saved.port !== targetPort) {
+        return res.status(400).json({
+          success: false,
+          error: "L'adresse ou le port a changé : saisissez à nouveau le mot de passe RCON pour tester."
+        })
+      }
       targetPassword = config?.minecraft?.rconPassword
     }
 
@@ -482,7 +499,7 @@ router.post("/guilds/:guildId/minecraft/test-rcon", authenticate, async (req, re
     if (!targetPassword) return res.status(400).json({ error: "Mot de passe RCON manquant" })
 
     const output = await executeRcon({
-      host: targetIp,
+      host: await resolvePublicHost(targetIp),
       port: targetPort,
       password: targetPassword,
       command: "list",
@@ -508,7 +525,7 @@ router.post("/guilds/:guildId/minecraft/rcon-exec", authenticate, async (req, re
     }
 
     const output = await executeRcon({
-      host: config.minecraft.ip,
+      host: await resolvePublicHost(config.minecraft.ip),
       port: config.minecraft.rconPort || 25575,
       password: config.minecraft.rconPassword,
       command: command.trim().replace(/^\//, ""),
