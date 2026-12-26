@@ -111,6 +111,7 @@ test("claimQuestRewards credits coins, XP and prevents double claim", async () =
     assert.equal(res.allCompleted, true);
     assert.equal(res.totalCoins, 450);
     assert.equal(res.totalXp, 225);
+    assert.equal(levelXpGained, 225);
     assert.equal(fakeUser.balance, 550);
     assert.equal(fakeUser.dailyQuests.claimed, true);
 

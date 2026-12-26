@@ -3,7 +3,6 @@ const {
   EmbedBuilder,
 } = require("discord.js");
 const User = require("../../models/User");
-const GuildConfiguration = require("../../models/GuildConfiguration");
 const { COLORS } = require("../../utils/theme");
 
 // Regex de validation stricte du pseudo Minecraft :

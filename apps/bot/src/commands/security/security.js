@@ -4,7 +4,6 @@ const {
   ChannelType,
 } = require("discord.js");
 const GuildConfiguration = require("../../models/GuildConfiguration");
-const logger = require("../../utils/logger");
 const { COLORS, createSparkyEmbed } = require("../../utils/theme");
 
 module.exports = {

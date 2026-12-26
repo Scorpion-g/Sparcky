@@ -5,8 +5,6 @@ const { claimTimedReward } = require("../../utils/wallet");
 const logger = require("../../utils/logger");
 const { incrementQuestProgress } = require("../../utils/questUtils");
 
-const dailyAmount = 500;
-
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("daily")

@@ -1,7 +1,6 @@
 const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require("discord.js");
 const { getActiveLottery, buyTickets, drawLottery } = require("../../utils/lotteryUtils");
 const GuildConfiguration = require("../../models/GuildConfiguration");
-const logger = require("../../utils/logger");
 
 module.exports = {
   data: new SlashCommandBuilder()
