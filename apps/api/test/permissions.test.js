@@ -190,3 +190,11 @@ test("config : rôle automatique et rôles de niveau contrôlés seulement s'ils
   assert.equal((await put({ autoRole: LOW })).status, 200)
   assert.equal((await put({ levelRoles: [] })).status, 200)
 })
+
+test("config : les logs du serveur s'enregistrent, activés par défaut", async () => {
+  const { config } = (await call("manager", "GET", "/config")).body
+  assert.equal(config.serverLogs.channelId, null)
+  const serverLogs = { channelId: CHANNEL, roles: false, inconnu: 1 }
+  assert.equal((await call("manager", "PUT", "/config", { ...config, serverLogs })).status, 200)
+  assert.deepEqual(writes[0].doc.serverLogs, { channelId: CHANNEL, messages: true, members: true, roles: false })
+})

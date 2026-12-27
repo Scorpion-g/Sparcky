@@ -300,6 +300,12 @@ router.put("/guilds/:guildId/config", authenticate, async (req, res) => {
 
     autoRole: cleanAutoRole,
     modLogChannel: cleanChannel(patch.modLogChannel),
+    serverLogs: patch.serverLogs && typeof patch.serverLogs === "object" ? {
+      channelId: cleanChannel(patch.serverLogs.channelId),
+      messages: patch.serverLogs.messages !== false,
+      members: patch.serverLogs.members !== false,
+      roles: patch.serverLogs.roles !== false
+    } : undefined,
     vocChannelId: cleanChannel(patch.vocChannelId),
     announcementChannel: cleanChannel(patch.announcementChannel),
 

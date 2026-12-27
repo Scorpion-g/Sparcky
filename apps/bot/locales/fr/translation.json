@@ -232,6 +232,51 @@
       }
     }
   },
+  "SERVER_LOGS": {
+    "FIELDS": {
+      "CONTENT": "Contenu",
+      "ATTACHMENTS": "Pièces jointes",
+      "BEFORE": "Avant",
+      "AFTER": "Après",
+      "ACCOUNT_CREATED": "Compte créé",
+      "JOINED": "Arrivé",
+      "ROLES": "Rôles",
+      "ADDED": "➕ Ajouté(s)",
+      "REMOVED": "➖ Retiré(s)"
+    },
+    "MESSAGE_DELETED": {
+      "TITLE": "🗑️ Message supprimé",
+      "DESCRIPTION": "Message de {{user}} supprimé dans {{channel}}.",
+      "UNKNOWN": "Un ancien message a été supprimé dans {{channel}}. Son auteur et son contenu ne sont plus disponibles."
+    },
+    "BULK_DELETED": {
+      "TITLE": "🧹 Suppression groupée",
+      "DESCRIPTION": "**{{count}}** messages supprimés dans {{channel}}."
+    },
+    "MESSAGE_EDITED": {
+      "TITLE": "✏️ Message modifié",
+      "DESCRIPTION": "{{user}} a modifié [un message]({{url}}) dans {{channel}}."
+    },
+    "MEMBER_JOINED": {
+      "TITLE": "📥 Arrivée",
+      "DESCRIPTION": "{{user}} a rejoint le serveur ({{count}} membres)."
+    },
+    "MEMBER_LEFT": {
+      "TITLE": "📤 Départ",
+      "DESCRIPTION": "{{user}} n'est plus sur le serveur ({{count}} membres)."
+    },
+    "ROLES_CHANGED": {
+      "TITLE": "🎭 Rôles modifiés",
+      "DESCRIPTION": "Les rôles de {{user}} ont changé."
+    },
+    "SETUP": {
+      "TITLE": "🗒️ Logs du Serveur Mis à Jour",
+      "ENABLED": "Les logs du serveur seront publiés dans {{channel}}.",
+      "DISABLED": "Les logs du serveur ont été **désactivés**.",
+      "PUBLIC_WARNING": "⚠️ **Ce salon est visible par tout le monde.** Les messages supprimés, y compris ceux de salons privés, y seront lisibles. Réservez-le au staff.",
+      "NO_ACCESS": "❌ Je ne peux pas écrire dans {{channel}}. Donnez-moi les permissions Voir le salon, Envoyer des messages et Intégrer des liens."
+    }
+  },
   "TICKET": {
     "NOT_CONFIGURED": "Le système de ticket n'est pas configuré sur ce serveur.",
     "ALREADY_CONFIGURED": "Le système de ticket est déjà configuré. Utilisez `/ticket delete` avant d'en créer un nouveau.",

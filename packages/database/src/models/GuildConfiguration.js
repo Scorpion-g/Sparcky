@@ -22,6 +22,13 @@ const guildConfigSchema = new mongoose.Schema({
   antispam: { type: Boolean, default: false },
   antilink: { type: Boolean, default: false },
   modLogChannel: { type: String, default: null },
+  // Journal du serveur, distinct du salon des sanctions (modLogChannel)
+  serverLogs: {
+    channelId: { type: String, default: null },
+    messages: { type: Boolean, default: true },
+    members: { type: Boolean, default: true },
+    roles: { type: Boolean, default: true }
+  },
   antiBadWords: { type: Boolean, default: false },
   badWords: { type: [String], default: [] },
   autoSanction: { type: Boolean, default: false },

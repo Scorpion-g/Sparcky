@@ -5,8 +5,9 @@ const dotenv = require('dotenv');
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config();
 
-const { Client, IntentsBitField, Options } = require('discord.js');
+const { Client } = require('discord.js');
 const mongoose = require('mongoose');
+const clientOptions = require('./clientOptions');
 const eventHandler = require('./handlers/eventHandler');
 const logger = require('./utils/logger');
 const { initI18n } = require('./utils/i18n');
@@ -46,26 +47,7 @@ process.on("uncaughtException", (err) => {
   logger.error("❌ Uncaught Exception:", err);
 });
 
-const client = new Client({
-  intents: [
-    IntentsBitField.Flags.Guilds,
-    IntentsBitField.Flags.GuildMembers,
-    IntentsBitField.Flags.GuildMessages,
-    IntentsBitField.Flags.GuildPresences,
-    IntentsBitField.Flags.MessageContent,
-    IntentsBitField.Flags.GuildVoiceStates,
-    IntentsBitField.Flags.GuildMessageReactions,
-    IntentsBitField.Flags.GuildModeration,
-    IntentsBitField.Flags.GuildIntegrations,
-    IntentsBitField.Flags.GuildWebhooks,
-    IntentsBitField.Flags.DirectMessages,
-    IntentsBitField.Flags.DirectMessageReactions,
-    IntentsBitField.Flags.DirectMessageTyping,
-  ],makeCache: Options.cacheWithLimits({
-    MessageManager: 0,
-    UserManager: 50,
-  }),
-});
+const client = new Client(clientOptions);
 
 registerInternalRoutes(app, client);
 

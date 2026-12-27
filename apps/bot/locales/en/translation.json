@@ -232,6 +232,51 @@
       }
     }
   },
+  "SERVER_LOGS": {
+    "FIELDS": {
+      "CONTENT": "Content",
+      "ATTACHMENTS": "Attachments",
+      "BEFORE": "Before",
+      "AFTER": "After",
+      "ACCOUNT_CREATED": "Account created",
+      "JOINED": "Joined",
+      "ROLES": "Roles",
+      "ADDED": "➕ Added",
+      "REMOVED": "➖ Removed"
+    },
+    "MESSAGE_DELETED": {
+      "TITLE": "🗑️ Message deleted",
+      "DESCRIPTION": "Message by {{user}} deleted in {{channel}}.",
+      "UNKNOWN": "An old message was deleted in {{channel}}. Its author and content are no longer available."
+    },
+    "BULK_DELETED": {
+      "TITLE": "🧹 Bulk delete",
+      "DESCRIPTION": "**{{count}}** messages deleted in {{channel}}."
+    },
+    "MESSAGE_EDITED": {
+      "TITLE": "✏️ Message edited",
+      "DESCRIPTION": "{{user}} edited [a message]({{url}}) in {{channel}}."
+    },
+    "MEMBER_JOINED": {
+      "TITLE": "📥 Member joined",
+      "DESCRIPTION": "{{user}} joined the server ({{count}} members)."
+    },
+    "MEMBER_LEFT": {
+      "TITLE": "📤 Member left",
+      "DESCRIPTION": "{{user}} is no longer on the server ({{count}} members)."
+    },
+    "ROLES_CHANGED": {
+      "TITLE": "🎭 Roles changed",
+      "DESCRIPTION": "The roles of {{user}} changed."
+    },
+    "SETUP": {
+      "TITLE": "🗒️ Server Logs Updated",
+      "ENABLED": "Server logs will be posted in {{channel}}.",
+      "DISABLED": "Server logs have been **disabled**.",
+      "PUBLIC_WARNING": "⚠️ **Everyone can see this channel.** Deleted messages, including those from private channels, will be readable there. Keep it staff-only.",
+      "NO_ACCESS": "❌ I can't post in {{channel}}. Give me View Channel, Send Messages and Embed Links."
+    }
+  },
   "TICKET": {
     "NOT_CONFIGURED": "The ticket system is not configured on this server.",
     "ALREADY_CONFIGURED": "The ticket system is already configured. Use `/ticket delete` before creating a new one.",

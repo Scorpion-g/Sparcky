@@ -21,6 +21,7 @@ function defaultGuildConfig() {
     antispam: false,
     antilink: false,
     modLogChannel: null,
+    serverLogs: { channelId: null, messages: true, members: true, roles: true },
     antiBadWords: false,
     badWords: [],
     autoSanction: false,

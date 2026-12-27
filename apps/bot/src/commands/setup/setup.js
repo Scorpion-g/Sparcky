@@ -8,6 +8,12 @@ const logger = require("../../utils/logger");
 const { getRoleGrantError } = require("../../utils/hierarchyCheck");
 const { COLORS, createSparkyEmbed } = require("../../utils/theme");
 
+const LOG_CHANNEL_PERMISSIONS = [
+  PermissionFlagsBits.ViewChannel,
+  PermissionFlagsBits.SendMessages,
+  PermissionFlagsBits.EmbedLinks,
+];
+
 module.exports = {
   category: "Setup",
   data: new SlashCommandBuilder()
@@ -139,6 +145,56 @@ module.exports = {
               "es-ES": "Canal de voz creador (dejar vacío para desactivar)",
             })
             .addChannelTypes(ChannelType.GuildVoice)
+            .setRequired(false),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("logs")
+        .setDescription("Choisir le salon des logs du serveur (messages, arrivées, départs, rôles)")
+        .setDescriptionLocalizations({
+          "en-US": "Choose the server log channel (messages, joins, leaves, roles)",
+          "es-ES": "Elegir el canal de registros (mensajes, entradas, salidas, roles)",
+        })
+        .addChannelOption((opt) =>
+          opt
+            .setName("channel")
+            .setDescription("Salon réservé au staff (laisser vide pour désactiver)")
+            .setDescriptionLocalizations({
+              "en-US": "Staff-only channel (leave empty to disable)",
+              "es-ES": "Canal reservado al staff (dejar vacío para desactivar)",
+            })
+            .addChannelTypes(ChannelType.GuildText)
+            .setRequired(false),
+        )
+        .addBooleanOption((opt) =>
+          opt
+            .setName("messages")
+            .setDescription("Messages supprimés et modifiés (activé par défaut)")
+            .setDescriptionLocalizations({
+              "en-US": "Deleted and edited messages (on by default)",
+              "es-ES": "Mensajes eliminados y editados (activado por defecto)",
+            })
+            .setRequired(false),
+        )
+        .addBooleanOption((opt) =>
+          opt
+            .setName("membres")
+            .setDescription("Arrivées et départs (activé par défaut)")
+            .setDescriptionLocalizations({
+              "en-US": "Joins and leaves (on by default)",
+              "es-ES": "Entradas y salidas (activado por defecto)",
+            })
+            .setRequired(false),
+        )
+        .addBooleanOption((opt) =>
+          opt
+            .setName("roles")
+            .setDescription("Changements de rôles (activé par défaut)")
+            .setDescriptionLocalizations({
+              "en-US": "Role changes (on by default)",
+              "es-ES": "Cambios de roles (activado por defecto)",
+            })
             .setRequired(false),
         ),
     )
@@ -358,6 +414,7 @@ module.exports = {
             { name: "🚪 Salon de Départ", value: leave, inline: true },
             { name: "🎭 Rôle Automatique (Auto-Role)", value: autorole, inline: true },
             { name: "🔊 Salons Vocaux Temporaires", value: tempvoice, inline: true },
+            { name: "🗒️ Logs du Serveur", value: config.serverLogs?.channelId ? `<#${config.serverLogs.channelId}>` : "❌ Désactivé", inline: true },
             { name: "🔢 Jeu du Compteur", value: counting, inline: true },
             { name: "🌐 Langue du Bot", value: lang, inline: true },
             { name: "⛏️ Serveur Minecraft", value: mcStatus, inline: true },
@@ -443,6 +500,32 @@ module.exports = {
             ? `Le salon ${channel} est désormais le salon créateur de vocaux temporaires.`
             : "Le système de salons vocaux temporaires a été **désactivé**.",
           color: channel ? COLORS.SUCCESS : COLORS.WARNING,
+        });
+        return interaction.reply({ embeds: [embed], ephemeral: true });
+      }
+
+      if (subcommand === "logs") {
+        const channel = interaction.options.getChannel("channel");
+        const canPost = channel?.permissionsFor(interaction.client.user)?.has(LOG_CHANNEL_PERMISSIONS);
+        if (channel && !canPost) {
+          return interaction.reply({ content: await interaction.t("SERVER_LOGS.SETUP.NO_ACCESS", { channel: `${channel}` }), ephemeral: true });
+        }
+
+        config.set("serverLogs", {
+          channelId: channel?.id ?? null,
+          messages: interaction.options.getBoolean("messages") ?? true,
+          members: interaction.options.getBoolean("membres") ?? true,
+          roles: interaction.options.getBoolean("roles") ?? true,
+        });
+        await config.save();
+
+        const isPublic = channel?.permissionsFor(interaction.guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel);
+        const lines = [await interaction.t(`SERVER_LOGS.SETUP.${channel ? "ENABLED" : "DISABLED"}`, { channel: `${channel}` })];
+        if (isPublic) lines.push(await interaction.t("SERVER_LOGS.SETUP.PUBLIC_WARNING"));
+        const embed = createSparkyEmbed({
+          title: await interaction.t("SERVER_LOGS.SETUP.TITLE"),
+          description: lines.join("\n\n"),
+          color: channel && !isPublic ? COLORS.SUCCESS : COLORS.WARNING,
         });
         return interaction.reply({ embeds: [embed], ephemeral: true });
       }

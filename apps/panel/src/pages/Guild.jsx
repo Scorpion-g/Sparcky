@@ -8,6 +8,7 @@ import TicketTranscripts from "../components/TicketTranscripts"
 import WarnHistory from "../components/WarnHistory"
 
 const API_BASE_URL = ""
+const SERVER_LOG_CATEGORIES = ["messages", "members", "roles"]
 
 function Toggle({ checked, onChange, disabled = false, label, description }) {
   return (
@@ -2106,6 +2107,31 @@ export default function GuildPage() {
                           options={[{ id: "", name: t("channels.autoDetect") }, ...textChannels]}
                           placeholder={t("channels.autoDetect")}
                         />
+                      </div>
+                    </div>
+
+                    {/* Logs du serveur */}
+                    <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-6 backdrop-blur-xl sm:p-8">
+                      <h2 className="text-lg font-bold text-white">🗒️ {t("serverLogs.title")}</h2>
+                      <p className="mt-1 text-sm text-slate-400">{t("serverLogs.desc")}</p>
+                      <div className="mt-6 grid gap-4 md:grid-cols-2">
+                        <SelectField
+                          label={t("serverLogs.channel")}
+                          description={t("serverLogs.channelDesc")}
+                          value={config?.serverLogs?.channelId}
+                          onChange={val => updateField("serverLogs", { ...config?.serverLogs, channelId: val })}
+                          options={textChannels}
+                        />
+                        {SERVER_LOG_CATEGORIES.map(category => (
+                          <Toggle
+                            key={category}
+                            label={t(`serverLogs.${category}`)}
+                            description={t(`serverLogs.${category}Desc`)}
+                            disabled={!config?.serverLogs?.channelId}
+                            checked={config?.serverLogs?.[category] !== false}
+                            onChange={val => updateField("serverLogs", { ...config?.serverLogs, [category]: val })}
+                          />
+                        ))}
                       </div>
                     </div>
 
