@@ -166,3 +166,21 @@ test("OAuth : state obligatoire, token Discord chiffré et hors de la query stri
   assert.equal(me.user.id, "1")
   assert.ok(!("access_token" in me.user))
 })
+
+test("OAuth : un second chargement de l'URL de retour reçoit la même session", async () => {
+  const start = await call("GET", "/auth/discord")
+  const state = new URL(start.headers.get("location")).searchParams.get("state")
+  const cookie = start.headers.get("set-cookie").split(";")[0]
+  const path = `/auth/discord/callback?code=double&state=${state}`
+
+  const simultaneous = await Promise.all([1, 2].map(() => call("GET", path, { headers: { cookie } })))
+  const later = await call("GET", path, { headers: { cookie } })
+  const locations = [...simultaneous, later].map(r => r.headers.get("location"))
+  assert.match(locations[0], /#token=/)
+  assert.equal(new Set(locations).size, 1)
+  assert.equal(calls.filter(c => c === "POST /oauth2/token").length, 1)
+
+  // Un autre navigateur ne peut pas rejouer ce lien
+  assert.equal((await call("GET", path)).status, 400)
+  assert.equal((await call("GET", path, { headers: { cookie: "oauth_state=autre" } })).status, 400)
+})
