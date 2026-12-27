@@ -10,6 +10,7 @@ const mongoose = require('mongoose');
 const eventHandler = require('./handlers/eventHandler');
 const logger = require('./utils/logger');
 const { initI18n } = require('./utils/i18n');
+const { registerInternalRoutes } = require('./internalRoutes');
 
 const express = require("express");
 
@@ -65,6 +66,8 @@ const client = new Client({
     UserManager: 50,
   }),
 });
+
+registerInternalRoutes(app, client);
 
 client.on("ready", () => {
   discordReady = true;

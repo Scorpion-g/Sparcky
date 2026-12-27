@@ -9,6 +9,7 @@ import devDbRoutes from "./routes/devDb.js"
 import economyRoutes from "./routes/economy.js"
 import featureRoutes from "./routes/features.js"
 import topggRoutes from "./routes/topgg.js"
+import ticketTranscriptRoutes from "./routes/ticketTranscripts.js"
 import { authenticate } from "./middlewares/auth.js"
 import { requireGuildAdmin } from "./middlewares/guildAccess.js"
 
@@ -38,6 +39,7 @@ app.use("/api", logsRoutes)
 app.use("/api", devDbRoutes)
 app.use("/api", economyRoutes)
 app.use("/api", featureRoutes)
+app.use("/api", ticketTranscriptRoutes)
 app.use("/api", topggRoutes)
 
 export default app

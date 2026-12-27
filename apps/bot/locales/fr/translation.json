@@ -252,7 +252,6 @@
     },
 
     "CLOSE": {
-      "NO_LOG_CHANNEL": "❌ Aucun salon de logs de tickets n'est accessible : le ticket n'a pas été fermé pour ne pas perdre sa transcription. Configurez-en un, ou supprimez ce salon à la main.",
       "IN_PROGRESS": "⏳ Ce ticket est déjà en cours de fermeture.",
       "FAILED": "❌ Le ticket n'a pas pu être fermé. Vérifiez mes permissions ici et dans le salon de logs.",
       "LOG": {

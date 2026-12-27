@@ -4,6 +4,7 @@ import { clearJwt, getJwt } from "../lib/auth"
 import { LanguageSelector } from "../lib/i18n"
 import { useLanguage } from "../lib/languageContext"
 import MinecraftTab from "../components/MinecraftTab"
+import TicketTranscripts from "../components/TicketTranscripts"
 
 const API_BASE_URL = ""
 
@@ -125,6 +126,7 @@ export default function GuildPage() {
   // Données Tickets
   const [ticketData, setTicketData] = useState({ settings: null, openTickets: [] })
   const [_ticketLoading, setTicketLoading] = useState(false)
+  const [transcriptsRefreshKey, setTranscriptsRefreshKey] = useState(0)
   const [ticketPanelChannelId, setTicketPanelChannelId] = useState("")
   const [ticketTypesStr, setTicketTypesStr] = useState("suggestion, partenariats, problème, autre")
   const [ticketPanelTitle, setTicketPanelTitle] = useState("🎫 Système de Ticket")
@@ -438,6 +440,7 @@ export default function GuildPage() {
 
   async function fetchTickets() {
     setTicketLoading(true)
+    setTranscriptsRefreshKey(key => key + 1)
     try {
       const res = await fetch(`${API_BASE_URL}/api/guilds/${id}/tickets`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -512,15 +515,17 @@ export default function GuildPage() {
   }
 
   async function handleCloseTicket(channelId) {
-    if (!confirm("Voulez-vous vraiment fermer et supprimer ce salon de ticket ?")) return
+    if (!confirm("Fermer ce ticket ? Le salon sera supprimé et sa transcription conservée dans cet onglet.")) return
     try {
       const res = await fetch(`${API_BASE_URL}/api/guilds/${id}/tickets/${channelId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` }
       })
-      if (res.ok) {
-        fetchTickets()
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null)
+        throw new Error(payload?.error || `Erreur API (${res.status})`)
       }
+      fetchTickets()
     } catch (e) {
       alert("Erreur: " + e.message)
     }
@@ -5370,6 +5375,8 @@ export default function GuildPage() {
                         )}
                       </div>
                     </div>
+
+                    <TicketTranscripts guildId={id} refreshKey={transcriptsRefreshKey} />
                   </div>
                 )}
 

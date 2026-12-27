@@ -252,7 +252,6 @@
     },
 
     "CLOSE": {
-      "NO_LOG_CHANNEL": "❌ No ticket log channel is reachable: the ticket was not closed so its transcript isn't lost. Set one up, or delete this channel manually.",
       "IN_PROGRESS": "⏳ This ticket is already being closed.",
       "FAILED": "❌ The ticket could not be closed. Check my permissions here and in the log channel.",
       "LOG": {

@@ -9,8 +9,10 @@ const Warn = require("./models/Warn");
 const DailyStat = require("./models/DailyStat");
 const FormSubmission = require("./models/FormSubmission");
 const Lottery = require("./models/Lottery");
+const TicketTranscript = require("./models/TicketTranscript");
 const { defaultGuildConfig } = require("./defaults");
 const { encrypt, decrypt } = require("./crypto");
+const { INTERNAL_KEY_HEADER, getInternalKey, isInternalKey } = require("./internalAuth");
 const { drawWinners, reclaimCoinsUpdate } = require("./giveawayDraw");
 const {
   CURRENT_VERSION,
@@ -34,6 +36,10 @@ module.exports = {
   DailyStat,
   FormSubmission,
   Lottery,
+  TicketTranscript,
+  INTERNAL_KEY_HEADER,
+  getInternalKey,
+  isInternalKey,
   defaultGuildConfig,
   encrypt,
   decrypt,

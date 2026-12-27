@@ -108,7 +108,7 @@ test("un salon d'un autre serveur est refusé", async () => {
   assert.ok(!calls.some(c => /^(POST|DELETE)/.test(c)))
 
   assert.equal((await call("DELETE", `/api/guilds/${OWN}/tickets/${OWN_CHANNEL}`, { token })).status, 200)
-  assert.ok(calls.includes(`DELETE /channels/${OWN_CHANNEL}`))
+  assert.ok(calls.includes("POST /internal/tickets/close"))
 })
 
 test("les routes de debug n'existent plus et dev-db est réservé et désactivé par défaut", async () => {

@@ -8,6 +8,7 @@ import { resolveDiscordUser } from "../lib/discordResolver.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
 import { isGuildChannel, isSnowflake } from "../lib/discordGuard.js"
 import { isBotOwner } from "../lib/owners.js"
+import { closeTicketWithBot } from "../lib/botClient.js"
 import { ensureRolesGrantable } from "../lib/roleGuard.js"
 import { requireGuildChannel } from "../middlewares/guildAccess.js"
 import { verifyGithubSignature } from "../middlewares/webhooks.js"
@@ -156,19 +157,15 @@ router.post("/guilds/:guildId/tickets/send-panel", authenticate, requireGuildCha
 
 // Fermer un salon de ticket depuis le web
 router.delete("/guilds/:guildId/tickets/:channelId", authenticate, requireGuildChannel, async (req, res) => {
-  const { channelId } = req.params
-  const token = getBotToken()
-
-  if (!token) return res.status(500).json({ error: "DISCORD_BOT_TOKEN manquant" })
+  const { guildId, channelId } = req.params
 
   try {
-    await axios.delete(`https://discord.com/api/channels/${channelId}`, {
-      headers: { Authorization: `Bot ${token}` }
-    })
+    await closeTicketWithBot({ guildId, channelId, closedBy: req.user.username })
     return res.json({ success: true, channelId })
   } catch (err) {
-    return res.status(err?.response?.status || 500).json({
-      error: err?.response?.data?.message || "Impossible de fermer le ticket"
+    console.error("DELETE tickets/:channelId error:", err?.message)
+    return res.status(err?.response?.status === 409 ? 409 : 502).json({
+      error: err?.response?.data?.error || "Le bot n'a pas pu fermer le ticket. Réessayez dans un instant."
     })
   }
 })
