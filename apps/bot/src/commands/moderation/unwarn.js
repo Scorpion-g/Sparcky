@@ -4,9 +4,11 @@ const {
   SlashCommandBuilder,
 } = require("discord.js");
 
+const { pushWarnHistory } = require("@sparcky/database");
 const Warn = require("../../models/Warn");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const { checkRoleHierarchy } = require("../../utils/hierarchyCheck");
+const { MAX_REASON_LENGTH } = require("../../data/moderationLimits");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -41,6 +43,7 @@ module.exports = {
         .setDescriptionLocalizations({
           "en-US": "Reason for the unwarn",
         })
+        .setMaxLength(MAX_REASON_LENGTH)
         .setRequired(false),
     )
     .setDefaultMemberPermissions(BigInt(PermissionFlagsBits.KickMembers)),
@@ -66,32 +69,34 @@ module.exports = {
     const { canAct, reason: hierarchyError } = checkRoleHierarchy(interaction, member);
     if (!canAct) return interaction.editReply(`❌ ${hierarchyError}`);
 
-    const warn = await Warn.findOne({
-      userId: member.id,
-      guildId: interaction.guild.id,
-    });
-    if (!warn) {
+    const query = { userId: member.id, guildId: interaction.guild.id };
+    const current = await Warn.findOne(query);
+    if (!current) {
       return interaction.editReply(
         await interaction.t("MODERATION.UNWARN.NEVER_WARNED", { member: `${member}` }),
       );
     }
 
-    if (warn.warn <= 0) {
+    const removed = Math.min(nbUnwarn, current.warn);
+    const warn = removed > 0 && await Warn.findOneAndUpdate(
+      { ...query, warn: { $gte: removed } },
+      {
+        $inc: { warn: -removed },
+        $push: pushWarnHistory({
+          type: "unwarn",
+          count: removed,
+          reason: raison,
+          moderatorId: interaction.user.id,
+          moderatorName: interaction.user.tag,
+        }),
+      },
+      { new: true },
+    );
+    if (!warn) {
       return interaction.editReply(
         await interaction.t("MODERATION.UNWARN.NO_WARNS_LEFT", { member: `${member}` }),
       );
     }
-
-    const oldWarns = warn.warn;
-
-    if (nbUnwarn >= warn.warn) {
-      warn.warn = 0;
-    } else {
-      warn.warn -= nbUnwarn;
-    }
-
-    warn.raison.push(`Unwarn: ${raison}`);
-    await warn.save();
 
     const embed = new EmbedBuilder()
       .setColor("#00ff99")
@@ -101,7 +106,7 @@ module.exports = {
       )
       .addFields(
         { name: await interaction.t("COMMON.REASON"), value: raison, inline: false },
-        { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMOVED"), value: `${nbUnwarn}`, inline: true },
+        { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMOVED"), value: `${removed}`, inline: true },
         { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMAINING"), value: `${warn.warn}`, inline: true },
       )
       .setTimestamp();
@@ -120,7 +125,7 @@ module.exports = {
             )
             .addFields(
               { name: await interaction.t("COMMON.REASON"), value: raison },
-              { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMOVED"), value: `${nbUnwarn}` },
+              { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMOVED"), value: `${removed}` },
               { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMAINING"), value: `${warn.warn}` },
             )
             .setTimestamp(),
@@ -149,8 +154,8 @@ module.exports = {
             )
             .addFields(
               { name: await interaction.t("COMMON.REASON"), value: raison },
-              { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMOVED"), value: `${nbUnwarn}` },
-              { name: await interaction.t("MODERATION.UNWARN.FIELDS.BEFORE"), value: `${oldWarns}`, inline: true },
+              { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMOVED"), value: `${removed}` },
+              { name: await interaction.t("MODERATION.UNWARN.FIELDS.BEFORE"), value: `${warn.warn + removed}`, inline: true },
               { name: await interaction.t("MODERATION.UNWARN.FIELDS.REMAINING"), value: `${warn.warn}`, inline: true },
             )
             .setTimestamp(),

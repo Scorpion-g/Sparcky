@@ -17,6 +17,8 @@ export const {
   defaultGuildConfig,
   encrypt,
   decrypt,
+  pushWarnHistory,
+  listWarnHistory,
   drawWinners,
   reclaimCoinsUpdate,
   lockDistribution,

@@ -13,6 +13,7 @@ const TicketTranscript = require("./models/TicketTranscript");
 const TempVoiceChannel = require("./models/TempVoiceChannel");
 const { defaultGuildConfig } = require("./defaults");
 const { encrypt, decrypt } = require("./crypto");
+const { pushWarnHistory, listWarnHistory } = require("./warnHistory");
 const { INTERNAL_KEY_HEADER, getInternalKey, isInternalKey } = require("./internalAuth");
 const {
   drawWinners,
@@ -51,6 +52,8 @@ module.exports = {
   defaultGuildConfig,
   encrypt,
   decrypt,
+  pushWarnHistory,
+  listWarnHistory,
   drawWinners,
   reclaimCoinsUpdate,
   lockDistribution,

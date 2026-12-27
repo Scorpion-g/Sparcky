@@ -8,6 +8,8 @@ import { isGuildChannel } from "../lib/discordGuard.js"
 
 const router = express.Router()
 
+const MAX_WARN_EVENTS = 30
+
 function getBotToken() {
   return process.env.DISCORD_BOT_TOKEN
 }
@@ -228,40 +230,42 @@ router.get("/guilds/:guildId/logs", authenticate, async (req, res) => {
   try {
     const db = await getDb()
     const warnsCollection = db.collection("warns")
-    const recentWarns = await warnsCollection
-      .find({ guildId, warn: { $gt: 0 } })
-      .sort({ updatedAt: -1, createdAt: -1 })
-      .limit(30)
+    // Les anciens warns, sans date, ne peuvent pas être placés dans une chronologie
+    const recentEntries = await warnsCollection
+      .aggregate([
+        { $match: { guildId, "history.0": { $exists: true } } },
+        { $unwind: "$history" },
+        { $sort: { "history.date": -1 } },
+        { $limit: MAX_WARN_EVENTS },
+        { $project: { userId: 1, entry: "$history" } }
+      ])
       .toArray()
 
-    for (const w of recentWarns) {
-      const targetUser = await resolveDiscordUser(w.userId, botToken)
-      const modUser = w.moderatorId ? await resolveDiscordUser(w.moderatorId, botToken) : null
-
-      const reasonStr = Array.isArray(w.raison) && w.raison.length > 0
-        ? w.raison.join(", ")
-        : (w.reason || "Aucun motif spécifié")
+    for (const { userId, entry } of recentEntries) {
+      const targetUser = await resolveDiscordUser(userId, botToken)
+      const modUser = entry.moderatorId ? await resolveDiscordUser(entry.moderatorId, botToken) : null
+      const isUnwarn = entry.type === "unwarn"
 
       events.push({
-        id: `warn_${w._id}`,
+        id: `warn_${userId}_${entry.date.getTime()}`,
         source: "warn",
-        actionType: "WARN",
-        action: `Avertissement (${w.warn} actif${w.warn > 1 ? "s" : ""})`,
+        actionType: isUnwarn ? "UNWARN" : "WARN",
+        action: isUnwarn ? `Retrait de ${entry.count} avertissement(s)` : "Avertissement",
         category: "moderation",
-        badge: "warning",
+        badge: isUnwarn ? "success" : "warning",
         executor: {
-          id: modUser?.id || "system",
-          username: modUser?.username || "Système",
+          id: entry.moderatorId || "system",
+          username: modUser?.username || entry.moderatorName || "Système",
           avatar: modUser?.avatar || null,
           bot: false
         },
         target: {
-          id: w.userId,
+          id: userId,
           username: targetUser.username,
           avatar: targetUser.avatar
         },
-        reason: reasonStr,
-        timestamp: w.updatedAt ? new Date(w.updatedAt).toISOString() : (w.createdAt ? new Date(w.createdAt).toISOString() : new Date().toISOString())
+        reason: entry.reason || "Aucun motif spécifié",
+        timestamp: entry.date.toISOString()
       })
     }
   } catch (err) {

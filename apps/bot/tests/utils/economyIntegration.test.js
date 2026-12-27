@@ -235,7 +235,7 @@ test("économie, trivia et warns sous actions simultanées", { skip: !uri && "MO
     i.guild.members.fetch = async () => target;
     await cmd("moderation/warn").execute(i);
     const docs = await Warn.find({ userId: "cible" });
-    assert.deepEqual([docs.length, docs[0].warn, [...docs[0].raison], timeouts], [1, 1, ["spam"], 1]);
+    assert.deepEqual([docs.length, docs[0].warn, docs[0].history.map((h) => h.reason), timeouts], [1, 1, ["spam"], 1]);
 
     const { addWarn } = require("../../src/utils/warnUtils");
     await times(5, () => addWarn(target, "encore"));

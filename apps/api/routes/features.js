@@ -2,7 +2,7 @@ import express from "express"
 import { ObjectId } from "mongodb"
 import { authenticate } from "../middlewares/auth.js"
 import { getDb } from "../lib/mongo.js"
-import { CURRENT_VERSION, drawWinners, reclaimCoinsUpdate, lockDistribution, whenNotDistributing, UNLOCK_DISTRIBUTION, getChangelog, GITHUB_REPO, getGitHubReleaseUrl } from "@sparcky/database"
+import { CURRENT_VERSION, listWarnHistory, pushWarnHistory, drawWinners, reclaimCoinsUpdate, lockDistribution, whenNotDistributing, UNLOCK_DISTRIBUTION, getChangelog, GITHUB_REPO, getGitHubReleaseUrl } from "@sparcky/database"
 import axios from "axios"
 import { resolveDiscordUser } from "../lib/discordResolver.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
@@ -260,7 +260,11 @@ router.get("/guilds/:guildId/moderation/warns", authenticate, async (req, res) =
     const db = await getDb()
     const warns = await db
       .collection("warns")
-      .find({ guildId, warn: { $gt: 0 } })
+      .find({
+        guildId,
+        $or: [{ warn: { $gt: 0 } }, { "history.0": { $exists: true } }, { "raison.0": { $exists: true } }]
+      })
+      .sort({ warn: -1 })
       .toArray()
 
     const token = getBotToken()
@@ -291,7 +295,7 @@ router.get("/guilds/:guildId/moderation/warns", authenticate, async (req, res) =
           avatarUrl,
           warnCount: w.warn || 0,
           unwarnCount: w.unwarn || 0,
-          reasons: Array.isArray(w.raison) ? w.raison : []
+          history: listWarnHistory(w)
         }
       })
     )
@@ -311,21 +315,25 @@ router.post("/guilds/:guildId/moderation/warns/:userId/revoke", authenticate, as
     const db = await getDb()
     const warnCol = db.collection("warns")
 
-    const existing = await warnCol.findOne({ guildId, userId })
-    if (!existing || existing.warn <= 0) {
+    const updated = await warnCol.findOneAndUpdate(
+      { guildId, userId, warn: { $gt: 0 } },
+      {
+        $inc: { warn: -1, unwarn: 1 },
+        $set: { updatedAt: new Date() },
+        $push: pushWarnHistory({
+          type: "unwarn",
+          reason: "Révoqué depuis le panel",
+          moderatorId: req.user.id,
+          moderatorName: req.user.username
+        })
+      },
+      { returnDocument: "after" }
+    )
+    if (!updated) {
       return res.status(404).json({ error: "Aucun avertissement actif pour cet utilisateur" })
     }
 
-    const newWarn = Math.max(0, existing.warn - 1)
-    await warnCol.updateOne(
-      { guildId, userId },
-      {
-        $set: { warn: newWarn, updatedAt: new Date() },
-        $inc: { unwarn: 1 }
-      }
-    )
-
-    return res.json({ success: true, userId, remainingWarns: newWarn })
+    return res.json({ success: true, userId, remainingWarns: updated.warn })
   } catch (err) {
     console.error("POST /api/guilds/:guildId/moderation/warns/:userId/revoke error:", err)
     return res.status(500).json({ error: "Impossible de révoquer l'avertissement" })

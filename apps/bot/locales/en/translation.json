@@ -99,6 +99,16 @@
         "DESCRIPTION": "{{member}} was warned by {{moderator}}"
       }
     },
+    "WARNS": {
+      "TITLE": "📜 Warnings of {{user}}",
+      "ACTIVE": "**Active warnings: {{count}}**",
+      "ADDED": "⚠️ **Warning**",
+      "REMOVED": "✅ **Removed {{count}} warning(s)**",
+      "BY": "{{date}} by **{{moderator}}**",
+      "UNDATED": "*date and author not recorded*",
+      "EMPTY": "✨ {{member}} has no warnings.",
+      "PAGE": "Page {{page}}/{{pageCount}}"
+    },
     "UNWARN": {
       "TITLE": "✅ Unwarn",
       "DESCRIPTION": "{{member}} has been unwarned.",

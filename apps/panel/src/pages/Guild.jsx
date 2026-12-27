@@ -1,10 +1,11 @@
-import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { Fragment, useEffect, useEffectEvent, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { clearJwt, getJwt } from "../lib/auth"
 import { LanguageSelector } from "../lib/i18n"
 import { useLanguage } from "../lib/languageContext"
 import MinecraftTab from "../components/MinecraftTab"
 import TicketTranscripts from "../components/TicketTranscripts"
+import WarnHistory from "../components/WarnHistory"
 
 const API_BASE_URL = ""
 
@@ -122,6 +123,7 @@ export default function GuildPage() {
   // Données Warns & Modération Web
   const [warnsList, setWarnsList] = useState([])
   const [warnsLoading, setWarnsLoading] = useState(false)
+  const [openedWarnUserId, setOpenedWarnUserId] = useState(null)
 
   // Données Tickets
   const [ticketData, setTicketData] = useState({ settings: null, openTickets: [] })
@@ -5818,19 +5820,20 @@ export default function GuildPage() {
                       </button>
                     </div>
 
-                    <div className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-slate-950/40">
+                    <div className="mt-6 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/40">
                       <table className="w-full text-left text-sm">
                         <thead className="border-b border-white/10 bg-white/5 text-xs text-slate-400">
                           <tr>
                             <th className="px-4 py-3">Membre Sanctionné</th>
                             <th className="px-4 py-3">Avertissements Actifs</th>
-                            <th className="px-4 py-3">Motifs récents</th>
+                            <th className="px-4 py-3">Dernier motif</th>
                             <th className="px-4 py-3 text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5 text-slate-300">
                           {warnsList.map(w => (
-                            <tr key={w.userId} className="hover:bg-white/[0.02]">
+                            <Fragment key={w.userId}>
+                            <tr className="hover:bg-white/[0.02]">
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-3">
                                   {w.avatarUrl ? (
@@ -5851,29 +5854,43 @@ export default function GuildPage() {
                                 </span>
                               </td>
                               <td className="px-4 py-3">
-                                <div className="flex flex-wrap gap-1">
-                                  {w.reasons.slice(-3).map((r, i) => (
-                                    <span key={i} className="rounded-md bg-white/5 px-2 py-0.5 text-[11px] text-slate-300">
-                                      {r}
-                                    </span>
-                                  ))}
-                                </div>
+                                <p className="max-w-xs truncate text-xs text-slate-300">{w.history[0]?.reason}</p>
                               </td>
                               <td className="px-4 py-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleRevokeWarn(w.userId)}
-                                  className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/20"
-                                >
-                                  - Révoquer 1 warn
-                                </button>
+                                <div className="flex flex-wrap justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    aria-expanded={openedWarnUserId === w.userId}
+                                    onClick={() => setOpenedWarnUserId(current => (current === w.userId ? null : w.userId))}
+                                    className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-white/10"
+                                  >
+                                    Historique ({w.history.length})
+                                  </button>
+                                  {w.warnCount > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRevokeWarn(w.userId)}
+                                      className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/20"
+                                    >
+                                      - Révoquer 1 warn
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
+                            {openedWarnUserId === w.userId && (
+                              <tr>
+                                <td colSpan={4} className="bg-slate-950/60 px-4 py-4">
+                                  <WarnHistory history={w.history} />
+                                </td>
+                              </tr>
+                            )}
+                            </Fragment>
                           ))}
                           {warnsList.length === 0 && !warnsLoading && (
                             <tr>
                               <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
-                                ✨ Aucun avertissement actif sur ce serveur. Tout est calme !
+                                ✨ Aucun avertissement sur ce serveur. Tout est calme !
                               </td>
                             </tr>
                           )}

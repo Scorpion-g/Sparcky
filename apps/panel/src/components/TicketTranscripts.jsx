@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { apiFetch } from "../lib/api"
-
-const formatDate = value => new Date(value).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })
+import { formatDateTime } from "../lib/format"
 
 function downloadHtml(name, html) {
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }))
@@ -107,7 +106,7 @@ export default function TicketTranscripts({ guildId, refreshKey }) {
               <p className="truncate font-semibold text-white"># {item.channelName}</p>
               <p className="mt-1 text-xs text-slate-400">
                 {item.openedBy && <>Ouvert par {item.openedBy} • </>}
-                Fermé par {item.closedBy} le {formatDate(item.closedAt)}
+                Fermé par {item.closedBy} le {formatDateTime(item.closedAt)}
               </p>
             </div>
             <button

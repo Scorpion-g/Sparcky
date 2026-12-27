@@ -6,6 +6,7 @@ const {
 const logger = require("../../utils/logger");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 const { addWarn } = require("../../utils/warnUtils");
+const { MAX_REASON_LENGTH } = require("../../data/moderationLimits");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -30,6 +31,7 @@ module.exports = {
         .setDescriptionLocalizations({
           "en-US": "Reason for the warning",
         })
+        .setMaxLength(MAX_REASON_LENGTH)
         .setRequired(false),
     )
     .setDefaultMemberPermissions(BigInt(PermissionFlagsBits.KickMembers)),
@@ -69,7 +71,7 @@ module.exports = {
       );
 
     // addWarn enregistre l'avertissement et applique la sanction automatique
-    const warnCount = await addWarn(member, raison);
+    const warnCount = await addWarn(member, raison, interaction.user);
 
     const embed = new EmbedBuilder()
       .setColor("#0099ff")
