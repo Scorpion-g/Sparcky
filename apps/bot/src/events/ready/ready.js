@@ -31,7 +31,6 @@ module.exports = {
 
     // Synchronisation automatique des commandes
     await registerCommands.execute(client);
-    logger.info('✅ Synchronisation des commandes terminée.');
 
     // Vérification et clôture automatique des giveaways arrivés à expiration
     const { checkActiveGiveaways } = require('../../utils/giveawayUtils');
