@@ -128,6 +128,7 @@ const guildConfigSchema = new mongoose.Schema({
             default: "🎬 **Nouvelle vidéo de {author} !**\n\n📌 **{title}**\n👉 {url}"
           },
           lastVideoId: { type: String, default: null },
+          lastPublishedAt: { type: Date, default: null },
           enabled: { type: Boolean, default: true },
           createdAt: { type: Date, default: Date.now }
         }

@@ -23,4 +23,7 @@ const lotterySchema = new mongoose.Schema({
   ]
 }, { timestamps: true });
 
+// Une seule loterie en cours par serveur
+lotterySchema.index({ guildId: 1 }, { unique: true, partialFilterExpression: { isEnded: false } });
+
 module.exports = mongoose.model("Lottery", lotterySchema, "Lotteries");

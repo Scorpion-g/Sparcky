@@ -3,7 +3,13 @@ const Giveaway = require("../models/Giveaway");
 const User = require("../models/User");
 const Level = require("../models/Level");
 const logger = require("./logger");
-const { drawWinners, reclaimCoinsUpdate } = require("@sparcky/database");
+const {
+  drawWinners,
+  reclaimCoinsUpdate,
+  lockDistribution,
+  whenNotDistributing,
+  UNLOCK_DISTRIBUTION,
+} = require("@sparcky/database");
 
 /**
  * Construit l'embed Discord pour un giveaway
@@ -296,7 +302,7 @@ async function finishGiveaway(client, giveawayDoc) {
     // Une seule clôture (minuteur, commande ou panel) peut distribuer les gains
     const { modifiedCount } = await Giveaway.updateOne(
       { _id: doc._id, isEnded: { $ne: true } },
-      { $set: { winners, isEnded: true } },
+      { $set: { winners, isEnded: true, ...lockDistribution() } },
     );
     doc.winners = winners;
     doc.isEnded = true;
@@ -304,6 +310,7 @@ async function finishGiveaway(client, giveawayDoc) {
 
     // Distribution automatique des récompenses (Coins, XP, Rôles)
     const { manualRoleWinners } = (await distributeGiveawayRewards(client, doc, winners)) || { manualRoleWinners: [] };
+    await Giveaway.updateOne({ _id: doc._id }, UNLOCK_DISTRIBUTION);
 
     if (channel && channel.isTextBased()) {
       // Édition du message d'origine
@@ -348,8 +355,8 @@ async function rerollGiveaway(client, giveawayDoc) {
 
     // Deux rerolls simultanés (commande et panel) ne doivent payer qu'une fois
     const { modifiedCount } = await Giveaway.updateOne(
-      { _id: doc._id, winners: replacedWinners },
-      { $set: { winners, previousWinners, isEnded: true } },
+      { _id: doc._id, winners: replacedWinners, ...whenNotDistributing() },
+      { $set: { winners, previousWinners, isEnded: true, ...lockDistribution() } },
     );
     if (!modifiedCount) return { success: false, reason: "ALREADY_REROLLED" };
     doc.winners = winners;
@@ -364,6 +371,7 @@ async function rerollGiveaway(client, giveawayDoc) {
 
     // Distribution des gains aux nouveaux gagnants
     const { manualRoleWinners } = (await distributeGiveawayRewards(client, doc, winners)) || { manualRoleWinners: [] };
+    await Giveaway.updateOne({ _id: doc._id }, UNLOCK_DISTRIBUTION);
 
     if (channel && channel.isTextBased()) {
       if (doc.messageId) {

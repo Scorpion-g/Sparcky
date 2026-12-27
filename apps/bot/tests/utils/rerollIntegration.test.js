@@ -33,4 +33,13 @@ test("reroll : un seul gain au total, même en parallèle", { skip: !uri && "MON
   while ((await reroll()).success);
   assert.equal(await total(), 100);
   assert.equal((await reroll()).reason, "NO_PARTICIPANTS");
+
+  // Rerolls rapprochés, à répétition : jamais plus d'un gain en circulation
+  for (let round = 0; round < 25; round++) {
+    await User.updateMany({ guildId }, { $set: { balance: 0 } });
+    await User.updateOne({ guildId, userId: "a" }, { $set: { balance: 100 } });
+    await Giveaway.updateOne({ _id }, { $set: { winners: ["a"], previousWinners: [] } });
+    await Promise.all([reroll(), reroll(), reroll()]);
+    assert.equal(await total(), 100, `tour ${round}`);
+  }
 });

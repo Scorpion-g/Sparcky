@@ -3,6 +3,7 @@ const logger = require('../../utils/logger');
 const { CURRENT_VERSION } = require('@sparcky/database');
 const { broadcastRelease } = require('../../utils/broadcastUtils');
 const { cacheGuildMembers } = require('../../utils/cacheMembers');
+const { cleanupTempChannels } = require('../../utils/tempVoice');
 const { ActivityType } = require('discord.js');
 
 module.exports = {
@@ -23,6 +24,10 @@ module.exports = {
 
     // Sans attendre : les commandes doivent être disponibles tout de suite
     client.guilds.cache.forEach((guild) => cacheGuildMembers(guild));
+
+    cleanupTempChannels(client).catch((err) => {
+      logger.error(`Erreur cleanupTempChannels: ${err?.message}`);
+    });
 
     // Synchronisation automatique des commandes
     await registerCommands.execute(client);

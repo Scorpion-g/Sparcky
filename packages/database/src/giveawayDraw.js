@@ -17,4 +17,14 @@ function reclaimCoinsUpdate(amount) {
   return [{ $set: { balance: { $max: [0, { $subtract: ["$balance", amount] }] } } }];
 }
 
-module.exports = { drawWinners, reclaimCoinsUpdate };
+const DISTRIBUTION_LOCK_MS = 60_000;
+
+// Pendant la distribution, un reroll reprendrait des pièces pas encore versées.
+// Le verrou expire seul si le processus s'arrête en cours de route.
+const lockDistribution = () => ({ distributionLockedUntil: new Date(Date.now() + DISTRIBUTION_LOCK_MS) });
+const whenNotDistributing = () => ({
+  $or: [{ distributionLockedUntil: null }, { distributionLockedUntil: { $lte: new Date() } }],
+});
+const UNLOCK_DISTRIBUTION = { $unset: { distributionLockedUntil: "" } };
+
+module.exports = { drawWinners, reclaimCoinsUpdate, lockDistribution, whenNotDistributing, UNLOCK_DISTRIBUTION };

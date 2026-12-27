@@ -2,6 +2,8 @@ const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require("disc
 const { getActiveLottery, buyTickets, drawLottery } = require("../../utils/lotteryUtils");
 const GuildConfiguration = require("../../models/GuildConfiguration");
 
+const LOTTERY_DISABLED_MESSAGE = "❌ La loterie est désactivée sur ce serveur.";
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("loterie")
@@ -68,6 +70,9 @@ module.exports = {
             content: `❌ Solde insuffisant ! ${count} ticket(s) coûtent **${result.needed} pièces**, mais vous ne possédez que **${result.balance} pièces**.`,
           });
         }
+        if (result.reason === "LOTTERY_DISABLED") {
+          return interaction.editReply({ content: LOTTERY_DISABLED_MESSAGE });
+        }
         return interaction.editReply({
           content: "❌ Impossible d'acheter des tickets pour le moment.",
         });
@@ -104,6 +109,7 @@ module.exports = {
 
       await interaction.deferReply();
       const lotto = await getActiveLottery(guildId);
+      if (!lotto) return interaction.editReply({ content: LOTTERY_DISABLED_MESSAGE });
       const result = await drawLottery(interaction.client, lotto);
 
       if (!result || !result.success) {
@@ -121,7 +127,9 @@ module.exports = {
     // 3. INFORMATIONS (/loterie info)
     // ==========================================
     await interaction.deferReply();
+    // Désactivée avec des tickets déjà vendus : la loterie en cours reste consultable jusqu'au tirage
     const lotto = await getActiveLottery(guildId);
+    if (!lotto) return interaction.editReply({ content: LOTTERY_DISABLED_MESSAGE });
 
     const totalTickets = lotto.tickets.reduce((acc, t) => acc + t.count, 0);
     const userTickets = lotto.tickets.find((t) => t.userId === userId)?.count || 0;

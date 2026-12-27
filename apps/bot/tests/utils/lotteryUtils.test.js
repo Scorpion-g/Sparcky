@@ -18,7 +18,9 @@ test("getNextSunday20h always returns a Sunday at 20:00", () => {
   assert.ok(sunday.getTime() > Date.now());
 });
 
-test("buyTickets deducts balance and adds to jackpot and ticket pool", async () => {
+test("buyTickets deducts balance and adds to jackpot and ticket pool", async (t) => {
+  t.mock.method(GuildConfiguration, "findOne", () => ({ lean: async () => null }));
+  t.mock.method(Lottery, "updateOne", async () => ({}));
   const origLotteryFindOne = Lottery.findOne;
   const origLotteryFindOneAndUpdate = Lottery.findOneAndUpdate;
   const origUserFindOneAndUpdate = User.findOneAndUpdate;
@@ -68,7 +70,9 @@ test("buyTickets deducts balance and adds to jackpot and ticket pool", async () 
   }
 });
 
-test("drawLottery picks a winner and awards the jackpot", async () => {
+test("drawLottery picks a winner and awards the jackpot", async (t) => {
+  t.mock.method(Lottery, "updateOne", async () => ({}));
+  t.mock.method(Lottery, "findOne", async () => null);
   const origUserFindOneAndUpdate = User.findOneAndUpdate;
   const origUserUpdateOne = User.updateOne;
   const origLotteryFindOneAndUpdate = Lottery.findOneAndUpdate;

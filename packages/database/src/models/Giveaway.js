@@ -53,6 +53,11 @@ const giveawaySchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    // Gains en cours de versement : aucun reroll avant cette date
+    distributionLockedUntil: {
+      type: Date,
+      default: null,
+    },
     hostedBy: {
       type: String,
       default: null,

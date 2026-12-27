@@ -18,27 +18,40 @@ function getNextSunday20h() {
   return target;
 }
 
-/**
- * Récupère ou initialise la loterie active pour une guilde
- */
-async function getActiveLottery(guildId, defaultPrice = 50) {
-  let lotto = await Lottery.findOne({ guildId, isEnded: false });
-  if (!lotto) {
-    const guildConfig = await GuildConfiguration.findOne({ guildId }).lean();
-    const ticketPrice = guildConfig?.lottery?.ticketPrice || defaultPrice;
-    const endTime = getNextSunday20h();
+const DEFAULT_TICKET_PRICE = 50;
 
-    lotto = new Lottery({
-      guildId,
-      ticketPrice,
-      jackpot: 0,
-      tickets: [],
-      endTime,
-      isEnded: false,
-    });
-    await lotto.save();
+/** Réglages du panel : { enabled, ticketPrice, channelId } */
+async function getLotterySettings(guildId) {
+  const config = await GuildConfiguration.findOne({ guildId }).lean();
+  return {
+    enabled: config?.lottery?.enabled !== false,
+    ticketPrice: config?.lottery?.ticketPrice || DEFAULT_TICKET_PRICE,
+    channelId: config?.lottery?.channelId || config?.announcementChannel || null,
+  };
+}
+
+/**
+ * Loterie en cours du serveur. Elle est créée au besoin, sauf si la loterie est désactivée.
+ * @returns {Promise<object|null>}
+ */
+async function getActiveLottery(guildId) {
+  const { enabled, ticketPrice } = await getLotterySettings(guildId);
+  const query = { guildId, isEnded: false };
+
+  if (enabled) {
+    try {
+      await Lottery.updateOne(
+        query,
+        { $setOnInsert: { ticketPrice, jackpot: 0, tickets: [], endTime: getNextSunday20h() } },
+        { upsert: true },
+      );
+    } catch (err) {
+      if (err?.code !== 11000) throw err; // créée entre-temps par une autre action
+    }
+    // Le prix ne change jamais pour ceux qui ont déjà acheté : il attend la prochaine loterie
+    await Lottery.updateOne({ ...query, "tickets.0": { $exists: false } }, { $set: { ticketPrice } });
   }
-  return lotto;
+  return Lottery.findOne(query);
 }
 
 /** Ajoute des tickets et leur prix au jackpot, sauf si la loterie est déjà tirée. */
@@ -66,7 +79,9 @@ async function addTickets(_id, userId, count, cost) {
  * Achète un ou plusieurs tickets de loterie
  */
 async function buyTickets(userId, guildId, count = 1) {
-  const activeLotto = await getActiveLottery(guildId);
+  const { enabled } = await getLotterySettings(guildId);
+  const activeLotto = enabled ? await getActiveLottery(guildId) : null;
+  if (!activeLotto) return { success: false, reason: "LOTTERY_DISABLED" };
   const totalCost = count * activeLotto.ticketPrice;
 
   if (!(await debit(userId, guildId, totalCost))) {
@@ -111,9 +126,14 @@ async function drawLottery(client, lottoDoc) {
     if (!lotto || lotto.isEnded) return null;
 
     const guild = client.guilds.cache.get(lotto.guildId);
+    const { enabled, channelId } = await getLotterySettings(lotto.guildId);
     let totalTickets = lotto.tickets.reduce((acc, t) => acc + t.count, 0);
 
     if (totalTickets === 0 || lotto.jackpot === 0) {
+      if (!enabled) {
+        await Lottery.updateOne({ _id: lotto._id, "tickets.0": { $exists: false } }, { $set: { isEnded: true } });
+        return { success: false, reason: "NO_PARTICIPANTS" };
+      }
       // Aucun ticket vendu : on reporte le tirage de 3 jours
       lotto.endTime = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
       await lotto.save();
@@ -161,22 +181,11 @@ async function drawLottery(client, lottoDoc) {
     });
     await lotto.save();
 
-    // Crée immédiatement la prochaine session de loterie
-    const newEndTime = getNextSunday20h();
-    const nextLotto = new Lottery({
-      guildId: lotto.guildId,
-      ticketPrice: lotto.ticketPrice,
-      jackpot: 0,
-      tickets: [],
-      endTime: newEndTime,
-      isEnded: false,
-    });
-    await nextLotto.save();
+    // Ouvre la prochaine session, au prix réglé dans le panel (rien si la loterie est désactivée)
+    await getActiveLottery(lotto.guildId);
 
     // Annonce publique du vainqueur
-    const guildConfig = await GuildConfiguration.findOne({ guildId: lotto.guildId }).lean();
-    const announceChannelId = guildConfig?.lottery?.channelId || guildConfig?.announcementChannel;
-    const channel = announceChannelId ? guild?.channels?.cache?.get(announceChannelId) : null;
+    const channel = channelId ? guild?.channels?.cache?.get(channelId) : null;
 
     if (channel && channel.isTextBased()) {
       const winnerMember = await guild.members.fetch(winnerId).catch(() => null);
@@ -187,8 +196,8 @@ async function drawLottery(client, lottoDoc) {
           `Le tirage au sort vient d'avoir lieu parmi les **${totalTickets} tickets** en jeu !\n\n` +
           `👑 **Grand Vainqueur :** <@${winnerId}>\n` +
           `💰 **Jackpot Empoché :** **${jackpotWon.toLocaleString()} pièces** ! 🪙\n\n` +
-          `🎉 Le pactole a été directement versé sur son solde !\n` +
-          `Une nouvelle session est ouverte dès maintenant : tapez \`/loterie buy\` pour tenter votre chance au prochain tirage !`
+          `🎉 Le pactole a été directement versé sur son solde !` +
+          (enabled ? `\nUne nouvelle session est ouverte dès maintenant : tapez \`/loterie buy\` pour tenter votre chance au prochain tirage !` : "")
         )
         .setThumbnail(winnerMember?.user?.displayAvatarURL() || null)
         .setTimestamp();

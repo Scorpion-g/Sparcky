@@ -61,4 +61,7 @@ const userSchema = new Schema({
   }
 });
 
+// Un seul document par membre et par serveur, même si deux actions le créent en même temps
+userSchema.index({ userId: 1, guildId: 1 }, { unique: true });
+
 module.exports = model('User', userSchema);

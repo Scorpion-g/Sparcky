@@ -1,6 +1,12 @@
 const { EmbedBuilder } = require("discord.js");
 const logger = require("./logger");
 const GuildConfiguration = require("../models/GuildConfiguration");
+const {
+  FETCH_TIMEOUT_MS,
+  MAX_VIDEO_AGE_MS,
+  MAX_VIDEOS_PER_CHECK,
+  PERMANENT_DISCORD_ERRORS,
+} = require("../data/socialAlertConfig");
 
 /**
  * Résout un handle YouTube (@nom), une URL ou un ID de chaîne vers le channelId et le titre
@@ -73,38 +79,38 @@ async function resolveYouTubeChannel(input) {
 }
 
 /**
- * Récupère la dernière vidéo d'un flux YouTube
+ * Récupère les vidéos d'un flux YouTube, de la plus récente à la plus ancienne
  */
-async function fetchLatestYouTubeVideo(channelId) {
+async function fetchYouTubeVideos(channelId) {
   try {
-    const res = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`);
-    if (!res.ok) return null;
+    const res = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    });
+    if (!res.ok) return [];
     const xml = await res.text();
+    const channelTitle = xml.match(/<title>([^<]+)<\/title>/)?.[1] || "YouTube";
 
-    const channelTitleMatch = xml.match(/<title>([^<]+)<\/title>/);
-    const channelTitle = channelTitleMatch ? channelTitleMatch[1] : "YouTube";
-
-    const entries = xml.split("<entry>").slice(1);
-    if (!entries.length) return null;
-
-    const first = entries[0];
-    const videoId = first.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1];
-    const videoTitle = first.match(/<title>([^<]+)<\/title>/)?.[1];
-    const published = first.match(/<published>([^<]+)<\/published>/)?.[1];
-
-    if (!videoId) return null;
-
-    return {
-      channelTitle,
-      videoId,
-      videoTitle: videoTitle || "Nouvelle vidéo",
-      published,
-      url: `https://youtu.be/${videoId}`,
-      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
-    };
+    return xml
+      .split("<entry>")
+      .slice(1)
+      .map((entry) => ({
+        videoId: entry.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1],
+        title: entry.match(/<title>([^<]+)<\/title>/)?.[1],
+        published: new Date(entry.match(/<published>([^<]+)<\/published>/)?.[1] ?? NaN)
+      }))
+      .filter(({ videoId, published }) => videoId && !Number.isNaN(published.getTime()))
+      .sort((a, b) => b.published - a.published)
+      .map(({ videoId, title, published }) => ({
+        channelTitle,
+        videoId,
+        videoTitle: title || "Nouvelle vidéo",
+        published,
+        url: `https://youtu.be/${videoId}`,
+        thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+      }));
   } catch (err) {
     logger.warn(`[YOUTUBE_FEED] Erreur flux ${channelId}: ${err?.message}`);
-    return null;
+    return [];
   }
 }
 
@@ -122,7 +128,8 @@ async function fetchTwitchStream(streamerLogin) {
         "Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko",
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ query })
+      body: JSON.stringify({ query }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
     });
     if (!res.ok) return null;
     const json = await res.json();
@@ -148,10 +155,131 @@ async function fetchTwitchStream(streamerLogin) {
   }
 }
 
+const mentionPrefix = (roleId) => {
+  if (!roleId) return "";
+  return roleId === "everyone" ? "@everyone\n" : `<@&${roleId}>\n`;
+};
+
+/**
+ * Envoie une alerte.
+ * @returns {Promise<boolean>} false seulement si l'envoi mérite un nouvel essai
+ */
+async function sendAlert(guild, discordChannelId, message) {
+  const channel = guild.channels.cache.get(discordChannelId);
+  if (!channel?.isTextBased()) return true;
+  try {
+    await channel.send(message);
+    return true;
+  } catch (err) {
+    logger.warn(`[SOCIAL] Alerte non envoyée dans #${channel.name}: ${err?.message}`);
+    return PERMANENT_DISCORD_ERRORS.includes(err?.code);
+  }
+}
+
+/** Met à jour une seule alerte, sans écraser ce que le panel modifie au même moment. */
+function saveAlertState(guildId, platform, alertId, state) {
+  const $set = Object.fromEntries(
+    Object.entries(state).map(([field, value]) => [`integrations.${platform}.$.${field}`, value])
+  );
+  return GuildConfiguration.updateOne({ guildId, [`integrations.${platform}.id`]: alertId }, { $set });
+}
+
+/** Vidéos à annoncer, de la plus ancienne à la plus récente. */
+function selectNewVideos(videos, { lastVideoId, lastPublishedAt }, now = Date.now()) {
+  // Anciennes alertes, enregistrées sans date : on se repère à la dernière vidéo connue
+  const since = lastPublishedAt ?? videos.find((v) => v.videoId === lastVideoId)?.published;
+  if (!since) return [];
+  return videos
+    .filter((v) => v.videoId !== lastVideoId && v.published > new Date(since) && now - v.published < MAX_VIDEO_AGE_MS)
+    .slice(0, MAX_VIDEOS_PER_CHECK)
+    .reverse();
+}
+
+function buildYouTubeMessage(yt, video) {
+  const text = (yt.customMessage || "🎬 **Nouvelle vidéo de {author} !**\n\n📌 **{title}**\n👉 {url}")
+    .replace(/\{author\}/g, () => video.channelTitle)
+    .replace(/\{title\}/g, () => video.videoTitle)
+    .replace(/\{url\}/g, () => video.url);
+  const embed = new EmbedBuilder()
+    .setColor(0xFF0000)
+    .setTitle(video.videoTitle)
+    .setURL(video.url)
+    .setAuthor({
+      name: video.channelTitle,
+      iconURL: "https://www.youtube.com/s/desktop/f71fb3f4/img/favicon_144x144.png"
+    })
+    .setImage(video.thumbnailUrl)
+    .setFooter({ text: "Sparcky • Alerte Vidéo YouTube" })
+    .setTimestamp(video.published);
+  return { content: `${mentionPrefix(yt.roleId)}${text}`, embeds: [embed] };
+}
+
+function buildTwitchMessage(tw, status) {
+  const text = (tw.customMessage || "🔴 **{streamer} est en direct sur Twitch !**\n\n🎮 Jeu : **{game}**\n📌 **{title}**\n👉 {url}")
+    .replace(/\{streamer\}/g, () => status.streamerName)
+    .replace(/\{game\}/g, () => status.game)
+    .replace(/\{title\}/g, () => status.title || "En direct")
+    .replace(/\{url\}/g, () => status.url);
+  const embed = new EmbedBuilder()
+    .setColor(0x9146FF)
+    .setTitle(status.title || `Live de ${status.streamerName}`)
+    .setURL(status.url)
+    .setAuthor({ name: status.streamerName, iconURL: status.avatarUrl || undefined, url: status.url })
+    .addFields(
+      { name: "🎮 Jeu", value: status.game || "Inconnu", inline: true },
+      { name: "👥 Spectateurs", value: `${status.viewers}`, inline: true }
+    )
+    .setFooter({ text: "Sparcky • Alerte Stream Twitch" })
+    .setTimestamp();
+  if (status.previewUrl) embed.setImage(`${status.previewUrl}?t=${Date.now()}`);
+  return { content: `${mentionPrefix(tw.roleId)}${text}`, embeds: [embed] };
+}
+
+async function checkYouTubeAlert(guild, yt) {
+  const videos = await fetchYouTubeVideos(yt.channelId);
+  if (!videos.length) return;
+  const save = (video) =>
+    saveAlertState(guild.id, "youtube", yt.id, { lastVideoId: video.videoId, lastPublishedAt: video.published });
+
+  // Première vérification, ou repère perdu : mémoriser sans alerte rétroactive
+  const hasReference = yt.lastPublishedAt || videos.some((v) => v.videoId === yt.lastVideoId);
+  if (!hasReference) return save(videos[0]);
+
+  for (const video of selectNewVideos(videos, yt)) {
+    const isHandled = await sendAlert(guild, yt.discordChannelId, buildYouTubeMessage(yt, video));
+    if (!isHandled) return; // l'état n'avance pas : nouvel essai au prochain passage
+    await save(video);
+    logger.info(`[YOUTUBE] Vidéo ${video.videoId} de ${video.channelTitle} traitée sur ${guild.name}`);
+  }
+}
+
+async function checkTwitchAlert(guild, tw) {
+  const status = await fetchTwitchStream(tw.streamerLogin);
+  if (!status) return;
+
+  if (!status.isLive) {
+    if (tw.isLive) await saveAlertState(guild.id, "twitch", tw.id, { isLive: false });
+    return;
+  }
+  // Une coupure brève garde le même identifiant de stream : pas de seconde alerte
+  if (status.streamId !== tw.lastStreamId) {
+    const isHandled = await sendAlert(guild, tw.discordChannelId, buildTwitchMessage(tw, status));
+    if (!isHandled) return;
+    logger.info(`[TWITCH] Stream de ${status.streamerName} traité sur ${guild.name}`);
+  } else if (tw.isLive) {
+    return;
+  }
+  await saveAlertState(guild.id, "twitch", tw.id, { isLive: true, lastStreamId: status.streamId });
+}
+
+let isChecking = false;
+
 /**
  * Routine principale vérifiant toutes les alertes YouTube & Twitch pour tous les serveurs
  */
 async function checkSocialIntegrations(client) {
+  if (isChecking) return; // passage précédent encore en cours : évite les alertes en double
+  isChecking = true;
   try {
     const configs = await GuildConfiguration.find({
       $or: [
@@ -164,140 +292,30 @@ async function checkSocialIntegrations(client) {
       const guild = client.guilds.cache.get(cfg.guildId);
       if (!guild) continue;
 
-      let configChanged = false;
-      const updatedYoutube = cfg.integrations?.youtube ? [...cfg.integrations.youtube] : [];
-      const updatedTwitch = cfg.integrations?.twitch ? [...cfg.integrations.twitch] : [];
-
-      // 1. Alertes YouTube
-      for (const yt of updatedYoutube) {
-        if (!yt.enabled || !yt.channelId || !yt.discordChannelId) continue;
-
-        const latestVideo = await fetchLatestYouTubeVideo(yt.channelId);
-        if (!latestVideo) continue;
-
-        // Première initialisation : mémoriser la dernière vidéo sans envoyer d'alerte rétroactive
-        if (!yt.lastVideoId) {
-          yt.lastVideoId = latestVideo.videoId;
-          configChanged = true;
-          continue;
-        }
-
-        // Nouvelle vidéo détectée !
-        if (latestVideo.videoId !== yt.lastVideoId) {
-          yt.lastVideoId = latestVideo.videoId;
-          configChanged = true;
-
-          const discordChannel = guild.channels.cache.get(yt.discordChannelId);
-          if (discordChannel && discordChannel.isTextBased()) {
-            const roleMention = yt.roleId ? (yt.roleId === "everyone" ? "@everyone" : `<@&${yt.roleId}> `) : "";
-            const messageText = (yt.customMessage || "🎬 **Nouvelle vidéo de {author} !**\n\n📌 **{title}**\n👉 {url}")
-              .replace(/\{author\}/g, latestVideo.channelTitle || yt.channelTitle || "YouTube")
-              .replace(/\{title\}/g, latestVideo.videoTitle)
-              .replace(/\{url\}/g, latestVideo.url);
-
-            const embed = new EmbedBuilder()
-              .setColor(0xFF0000)
-              .setTitle(latestVideo.videoTitle)
-              .setURL(latestVideo.url)
-              .setAuthor({
-                name: latestVideo.channelTitle || "YouTube",
-                iconURL: "https://www.youtube.com/s/desktop/f71fb3f4/img/favicon_144x144.png"
-              })
-              .setImage(latestVideo.thumbnailUrl)
-              .setFooter({ text: "Sparcky • Alerte Vidéo YouTube" })
-              .setTimestamp(new Date(latestVideo.published || Date.now()));
-
-            await discordChannel.send({
-              content: `${roleMention}${roleMention ? "\n" : ""}${messageText}`,
-              embeds: [embed]
-            }).catch(err => {
-              logger.warn(`Impossible d'envoyer l'alerte YouTube dans #${discordChannel.name}: ${err?.message}`);
-            });
-
-            logger.info(`[YOUTUBE] Alerte envoyée pour ${latestVideo.channelTitle} (${latestVideo.videoId}) sur ${guild.name}`);
-          }
-        }
-      }
-
-      // 2. Alertes Twitch
-      for (const tw of updatedTwitch) {
-        if (!tw.enabled || !tw.streamerLogin || !tw.discordChannelId) continue;
-
-        const status = await fetchTwitchStream(tw.streamerLogin);
-        if (!status) continue;
-
-        // Passage de offline à online (nouveau stream en direct)
-        if (status.isLive && (!tw.isLive || (status.streamId && status.streamId !== tw.lastStreamId))) {
-          tw.isLive = true;
-          tw.lastStreamId = status.streamId;
-          configChanged = true;
-
-          const discordChannel = guild.channels.cache.get(tw.discordChannelId);
-          if (discordChannel && discordChannel.isTextBased()) {
-            const roleMention = tw.roleId ? (tw.roleId === "everyone" ? "@everyone" : `<@&${tw.roleId}> `) : "";
-            const messageText = (tw.customMessage || "🔴 **{streamer} est en direct sur Twitch !**\n\n🎮 Jeu : **{game}**\n📌 **{title}**\n👉 {url}")
-              .replace(/\{streamer\}/g, status.streamerName)
-              .replace(/\{game\}/g, status.game)
-              .replace(/\{title\}/g, status.title || "En direct")
-              .replace(/\{url\}/g, status.url);
-
-            const embed = new EmbedBuilder()
-              .setColor(0x9146FF)
-              .setTitle(status.title || `Live de ${status.streamerName}`)
-              .setURL(status.url)
-              .setAuthor({
-                name: status.streamerName,
-                iconURL: status.avatarUrl || undefined,
-                url: status.url
-              })
-              .addFields(
-                { name: "🎮 Jeu", value: status.game || "Inconnu", inline: true },
-                { name: "👥 Spectateurs", value: `${status.viewers}`, inline: true }
-              )
-              .setFooter({ text: "Sparcky • Alerte Stream Twitch" })
-              .setTimestamp();
-
-            if (status.previewUrl) {
-              embed.setImage(`${status.previewUrl}?t=${Date.now()}`);
-            }
-
-            await discordChannel.send({
-              content: `${roleMention}${roleMention ? "\n" : ""}${messageText}`,
-              embeds: [embed]
-            }).catch(err => {
-              logger.warn(`Impossible d'envoyer l'alerte Twitch dans #${discordChannel.name}: ${err?.message}`);
-            });
-
-            logger.info(`[TWITCH] Alerte envoyée pour ${status.streamerName} sur ${guild.name}`);
-          }
-        } else if (!status.isLive && tw.isLive) {
-          // Passage de online à offline
-          tw.isLive = false;
-          configChanged = true;
-        }
-      }
-
-      if (configChanged) {
-        await GuildConfiguration.updateOne(
-          { guildId: cfg.guildId },
-          {
-            $set: {
-              "integrations.youtube": updatedYoutube,
-              "integrations.twitch": updatedTwitch,
-              updatedAt: new Date()
-            }
-          }
-        );
+      const checks = [
+        ...(cfg.integrations.youtube || [])
+          .filter((yt) => yt.enabled && yt.channelId && yt.discordChannelId)
+          .map((yt) => () => checkYouTubeAlert(guild, yt)),
+        ...(cfg.integrations.twitch || [])
+          .filter((tw) => tw.enabled && tw.streamerLogin && tw.discordChannelId)
+          .map((tw) => () => checkTwitchAlert(guild, tw))
+      ];
+      for (const check of checks) {
+        // Une alerte en erreur ne doit pas bloquer les suivantes
+        await check().catch((err) => logger.error(`[SOCIAL] Erreur sur ${guild.name}: ${err?.message}`));
       }
     }
   } catch (err) {
     logger.error(`[SOCIAL_INTEGRATIONS] Erreur cycle vérification: ${err?.message}`);
+  } finally {
+    isChecking = false;
   }
 }
 
 module.exports = {
   resolveYouTubeChannel,
-  fetchLatestYouTubeVideo,
+  fetchYouTubeVideos,
   fetchTwitchStream,
+  selectNewVideos,
   checkSocialIntegrations
 };

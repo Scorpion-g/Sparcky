@@ -8,19 +8,9 @@ module.exports = {
     if (!message.guild || message.author.bot) return;
 
     try {
-      const chName = message.channel.name.toLowerCase();
-      const isCountingChannelName = chName.includes("compteur") || chName.includes("counting");
-
       const guildConfig = await GuildConfiguration.findOne({ guildId: message.guild.id }).lean();
-      const configuredChannelId = guildConfig?.counting?.channelId;
-
-      // Vérifier si le salon actuel est le salon compteur
-      if (!isCountingChannelName && configuredChannelId !== message.channel.id) {
-        return;
-      }
-
-      // Si le module compteur est explicitement désactivé
-      if (guildConfig?.counting?.enabled === false) return;
+      const { channelId, enabled } = guildConfig?.counting || {};
+      if (!channelId || channelId !== message.channel.id || enabled === false) return;
 
       const trimmed = message.content.trim();
       const match = trimmed.match(/^(\d+)$/);
@@ -53,8 +43,7 @@ module.exports = {
           {
             $set: {
               "counting.currentNumber": 1,
-              "counting.lastUserId": null,
-              "counting.channelId": message.channel.id
+              "counting.lastUserId": null
             }
           },
           { upsert: true }
@@ -73,8 +62,7 @@ module.exports = {
           {
             $set: {
               "counting.currentNumber": 1,
-              "counting.lastUserId": null,
-              "counting.channelId": message.channel.id
+              "counting.lastUserId": null
             }
           },
           { upsert: true }
@@ -120,8 +108,7 @@ module.exports = {
           $set: {
             "counting.currentNumber": num + 1,
             "counting.lastUserId": message.author.id,
-            "counting.record": newRecord,
-            "counting.channelId": message.channel.id
+            "counting.record": newRecord
           }
         },
         { upsert: true }

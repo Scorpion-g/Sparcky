@@ -12,6 +12,8 @@ const { incrementQuestProgress } = require("../../utils/questUtils");
 const { credit, debit } = require("../../utils/wallet");
 const logger = require("../../utils/logger");
 
+const DEFAULT_MAX_BET = 500;
+
 // Set en mémoire des duels en cours pour éviter les doubles défis simultanés
 const pendingDuels = new Set();
 
@@ -84,7 +86,21 @@ module.exports = {
       });
     }
 
+    if (guildConfig?.gamblingEnabled === false) {
+      return interaction.reply({
+        content: "❌ Les jeux d'argent sont désactivés sur ce serveur.",
+        ephemeral: true,
+      });
+    }
+
     const currencySymbol = guildConfig?.currencySymbol || "$";
+    const maxBet = guildConfig?.gamblingMaxBet ?? DEFAULT_MAX_BET;
+    if (bet > maxBet) {
+      return interaction.reply({
+        content: `❌ La mise maximale est fixée à **${maxBet.toLocaleString()} ${currencySymbol}** sur ce serveur.`,
+        ephemeral: true,
+      });
+    }
 
     if (pendingDuels.has(challenger.id) || pendingDuels.has(opponent.id)) {
       return interaction.reply({
@@ -112,6 +128,10 @@ module.exports = {
 
     pendingDuels.add(challenger.id);
     pendingDuels.add(opponent.id);
+    const releasePlayers = () => {
+      pendingDuels.delete(challenger.id);
+      pendingDuels.delete(opponent.id);
+    };
 
     // 3. Envoi de l'invitation avec boutons interactifs
     const acceptId = `duel_accept_${interaction.id}`;
@@ -147,6 +167,9 @@ module.exports = {
       content: `${opponent}`,
       embeds: [inviteEmbed],
       components: [row],
+    }).catch((err) => {
+      releasePlayers(); // sinon les deux joueurs resteraient bloqués jusqu'au redémarrage
+      throw err;
     });
 
     // 4. Collector pour la réponse de l'adversaire
@@ -168,8 +191,7 @@ module.exports = {
     });
 
     collector.on("end", async (_, reason) => {
-      pendingDuels.delete(challenger.id);
-      pendingDuels.delete(opponent.id);
+      releasePlayers();
 
       if (reason === "refused") {
         const refusedEmbed = new EmbedBuilder()

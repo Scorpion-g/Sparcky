@@ -144,6 +144,26 @@ module.exports = {
     )
     .addSubcommand((sub) =>
       sub
+        .setName("counting")
+        .setDescription("Choisir le salon du jeu du compteur (les autres messages y sont supprimés)")
+        .setDescriptionLocalizations({
+          "en-US": "Choose the counting game channel (other messages are deleted there)",
+          "es-ES": "Elegir el canal del juego de contar (los demás mensajes se eliminan)",
+        })
+        .addChannelOption((opt) =>
+          opt
+            .setName("channel")
+            .setDescription("Salon textuel du compteur (laisser vide pour désactiver)")
+            .setDescriptionLocalizations({
+              "en-US": "Counting text channel (leave empty to disable)",
+              "es-ES": "Canal de texto para contar (dejar vacío para desactivar)",
+            })
+            .addChannelTypes(ChannelType.GuildText)
+            .setRequired(false),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
         .setName("minecraft")
         .setDescription("Lier ou configurer le serveur Minecraft de cette communauté")
         .setDescriptionLocalizations({
@@ -312,6 +332,9 @@ module.exports = {
         const tempvoice = config.vocChannelId
           ? `<#${config.vocChannelId}>`
           : "❌ Désactivé";
+        const counting = config.counting?.channelId && config.counting.enabled !== false
+          ? `<#${config.counting.channelId}>`
+          : "❌ Désactivé";
         const langMap = { fr: "🇫🇷 Français", en: "🇬🇧 English", es: "🇪🇸 Español" };
         const lang = langMap[config.language] || config.language || "🇫🇷 Français";
         const mcStatus =
@@ -335,6 +358,7 @@ module.exports = {
             { name: "🚪 Salon de Départ", value: leave, inline: true },
             { name: "🎭 Rôle Automatique (Auto-Role)", value: autorole, inline: true },
             { name: "🔊 Salons Vocaux Temporaires", value: tempvoice, inline: true },
+            { name: "🔢 Jeu du Compteur", value: counting, inline: true },
             { name: "🌐 Langue du Bot", value: lang, inline: true },
             { name: "⛏️ Serveur Minecraft", value: mcStatus, inline: true },
             { name: "📊 Salons Statistiques (Counters)", value: voiceCountersStatus, inline: true },
@@ -418,6 +442,22 @@ module.exports = {
           description: channel
             ? `Le salon ${channel} est désormais le salon créateur de vocaux temporaires.`
             : "Le système de salons vocaux temporaires a été **désactivé**.",
+          color: channel ? COLORS.SUCCESS : COLORS.WARNING,
+        });
+        return interaction.reply({ embeds: [embed], ephemeral: true });
+      }
+
+      if (subcommand === "counting") {
+        const channel = interaction.options.getChannel("channel");
+        config.set("counting.channelId", channel ? channel.id : null);
+        config.set("counting.enabled", Boolean(channel));
+        await config.save();
+
+        const embed = createSparkyEmbed({
+          title: "🔢 Jeu du Compteur Mis à Jour",
+          description: channel
+            ? `Le jeu du compteur se joue désormais dans ${channel}. Les messages qui ne sont pas des nombres y seront supprimés.`
+            : "Le jeu du compteur a été **désactivé**.",
           color: channel ? COLORS.SUCCESS : COLORS.WARNING,
         });
         return interaction.reply({ embeds: [embed], ephemeral: true });

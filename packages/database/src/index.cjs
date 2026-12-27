@@ -10,10 +10,17 @@ const DailyStat = require("./models/DailyStat");
 const FormSubmission = require("./models/FormSubmission");
 const Lottery = require("./models/Lottery");
 const TicketTranscript = require("./models/TicketTranscript");
+const TempVoiceChannel = require("./models/TempVoiceChannel");
 const { defaultGuildConfig } = require("./defaults");
 const { encrypt, decrypt } = require("./crypto");
 const { INTERNAL_KEY_HEADER, getInternalKey, isInternalKey } = require("./internalAuth");
-const { drawWinners, reclaimCoinsUpdate } = require("./giveawayDraw");
+const {
+  drawWinners,
+  reclaimCoinsUpdate,
+  lockDistribution,
+  whenNotDistributing,
+  UNLOCK_DISTRIBUTION,
+} = require("./giveawayDraw");
 const {
   CURRENT_VERSION,
   CHANGELOGS,
@@ -37,6 +44,7 @@ module.exports = {
   FormSubmission,
   Lottery,
   TicketTranscript,
+  TempVoiceChannel,
   INTERNAL_KEY_HEADER,
   getInternalKey,
   isInternalKey,
@@ -45,6 +53,9 @@ module.exports = {
   decrypt,
   drawWinners,
   reclaimCoinsUpdate,
+  lockDistribution,
+  whenNotDistributing,
+  UNLOCK_DISTRIBUTION,
   CURRENT_VERSION,
   CHANGELOGS,
   getLatestChangelog,

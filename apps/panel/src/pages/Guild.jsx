@@ -4281,7 +4281,7 @@ export default function GuildPage() {
                           <div className="grid gap-4 sm:grid-cols-2">
                             <div className="rounded-2xl border border-white/5 bg-slate-950/40 p-4">
                               <label className="text-xs font-semibold text-slate-300">
-                                🛑 Mise maximale autorisée (/coinflip)
+                                🛑 Mise maximale autorisée (/coinflip, /duel)
                               </label>
                               <input
                                 type="number"

@@ -1,12 +1,21 @@
 const logger = require("../../utils/logger");
 const { t } = require("../../utils/t");
 const GuildConfiguration = require("../../models/GuildConfiguration");
+const { registerTempChannel, deleteIfEmptyTempChannel } = require("../../utils/tempVoice");
+
+const MAX_CHANNEL_NAME_LENGTH = 100;
 
 module.exports = {
   name: "voiceStateUpdate",
   async execute(client, oldState, newState) {
     const guildId = newState.guild?.id;
     if (!guildId) return;
+
+    if (oldState.channelId && oldState.channelId !== newState.channelId) {
+      await deleteIfEmptyTempChannel(oldState.channel).catch((err) => {
+        logger.error(`Erreur suppression salon vocal temporaire : ${err?.message}`);
+      });
+    }
 
     const guildConfig = await GuildConfiguration.findOne({ guildId });
     if (!guildConfig || !guildConfig.vocChannelId) return;
@@ -62,7 +71,7 @@ module.exports = {
         });
 
         const newChannel = await newState.guild.channels.create({
-          name: `${nom}`,
+          name: nom.slice(0, MAX_CHANNEL_NAME_LENGTH),
           type: 2,
           parent: newState.channel?.parent || null,
           permissionOverwrites: [
@@ -84,17 +93,18 @@ module.exports = {
           ],
         });
 
-        if (member.voice.channelId) {
-          await member.voice.setChannel(newChannel);
+        try {
+          await registerTempChannel(newChannel);
+        } catch (err) {
+          await newChannel.delete().catch(() => {}); // non mémorisé, il ne serait jamais supprimé
+          throw err;
         }
 
-        const checkEmpty = setInterval(async () => {
-          if (newChannel.members.size === 0) {
-            clearInterval(checkEmpty);
-            await newChannel.delete().catch(() => {});
-            logger.info(`🗑️ Salon ${newChannel.name} supprimé (vide).`);
-          }
-        }, 10000);
+        if (member.voice.channelId) {
+          await member.voice.setChannel(newChannel);
+        } else {
+          await deleteIfEmptyTempChannel(newChannel); // parti pendant la question
+        }
       } catch (error) {
         logger.error("Erreur lors de la création du salon vocal :", error);
       }

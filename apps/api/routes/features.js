@@ -2,7 +2,7 @@ import express from "express"
 import { ObjectId } from "mongodb"
 import { authenticate } from "../middlewares/auth.js"
 import { getDb } from "../lib/mongo.js"
-import { CURRENT_VERSION, drawWinners, reclaimCoinsUpdate, getChangelog, GITHUB_REPO, getGitHubReleaseUrl } from "@sparcky/database"
+import { CURRENT_VERSION, drawWinners, reclaimCoinsUpdate, lockDistribution, whenNotDistributing, UNLOCK_DISTRIBUTION, getChangelog, GITHUB_REPO, getGitHubReleaseUrl } from "@sparcky/database"
 import axios from "axios"
 import { resolveDiscordUser } from "../lib/discordResolver.js"
 import { getGuildConfig } from "../lib/guildConfigRepo.js"
@@ -593,7 +593,8 @@ router.post("/guilds/:guildId/giveaways/:id/end", authenticate, async (req, res)
         $set: {
           isEnded: true,
           winners,
-          updatedAt: new Date()
+          updatedAt: new Date(),
+          ...lockDistribution()
         }
       }
     )
@@ -603,6 +604,7 @@ router.post("/guilds/:guildId/giveaways/:id/end", authenticate, async (req, res)
 
     // Distribuer automatiquement les gains
     await distributeApiRewards(db, token, guildId, giveaway, winners)
+    await db.collection("Giveaways").updateOne({ _id: giveaway._id }, UNLOCK_DISTRIBUTION)
 
     // Mettre à jour Discord si bot token présent
     if (token && await isGuildChannel(guildId, giveaway.channelId, token).catch(() => false)) {
@@ -702,8 +704,8 @@ router.post("/guilds/:guildId/giveaways/:id/reroll", authenticate, async (req, r
 
     // Deux rerolls simultanés (commande et panel) ne doivent payer qu'une fois
     const { modifiedCount } = await db.collection("Giveaways").updateOne(
-      { _id: giveaway._id, winners: giveaway.winners ?? null },
-      { $set: { winners, previousWinners, isEnded: true, updatedAt: new Date() } }
+      { _id: giveaway._id, winners: giveaway.winners ?? null, ...whenNotDistributing() },
+      { $set: { winners, previousWinners, isEnded: true, updatedAt: new Date(), ...lockDistribution() } }
     )
     if (!modifiedCount) {
       return res.status(409).json({ error: "Ce tirage vient déjà d'être relancé" })
@@ -718,6 +720,7 @@ router.post("/guilds/:guildId/giveaways/:id/reroll", authenticate, async (req, r
 
     // Distribuer les récompenses aux nouveaux gagnants
     await distributeApiRewards(db, token, guildId, giveaway, winners)
+    await db.collection("Giveaways").updateOne({ _id: giveaway._id }, UNLOCK_DISTRIBUTION)
 
     if (token && await isGuildChannel(guildId, giveaway.channelId, token).catch(() => false)) {
       const announcement = formatApiAnnouncement(giveaway, winners)
